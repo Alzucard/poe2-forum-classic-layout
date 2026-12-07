@@ -109,6 +109,18 @@ test.describe('extension', () => {
     await expect(page.locator('#poe2x-root')).toBeVisible(); // filtering never navigates away
   });
 
+  test('font setting changes the list font and is remembered', async ({ page }) => {
+    await openList(page, '/community');
+    const titleFont = () => page.locator('.poe2x-row .poe2x-title').first().evaluate((el) => getComputedStyle(el).fontFamily);
+    await page.locator('.poe2x-font').selectOption('mono');
+    expect(await titleFont()).toContain('Consolas');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.locator('#poe2x-root .poe2x-row').first().waitFor({ timeout: 45_000 });
+    expect(await titleFont()).toContain('Consolas'); // saved across page loads
+    await page.locator('.poe2x-font').selectOption('default');
+    expect(await titleFont()).not.toContain('Consolas');
+  });
+
   test('category page renders its own list', async ({ page }) => {
     await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
     const href = await page.locator('.category-overview a.category-link').first().getAttribute('href');

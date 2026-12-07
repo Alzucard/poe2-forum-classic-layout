@@ -219,8 +219,13 @@
 .poe2x-tc .interaction-controls { margin: 0 !important; padding: 0 !important; }
 
 /* ───────────── Floating UI: thread toggle ───────────── */
+.poe2x-float { position: fixed; right: 1rem; bottom: 1rem; z-index: 9999; display: flex; gap: 0.5rem; align-items: center; }
+.poe2x-font-floating {
+  padding: 0.35rem 0.6rem; font: 0.85rem FontinRegular, Verdana, sans-serif; color: var(--text); color-scheme: dark;
+  background: rgba(14, 17, 21, 0.92); border: 1px solid var(--gold-dim); border-radius: 999px; cursor: pointer;
+}
 .poe2x-tc-toggle {
-  position: fixed; right: 1rem; bottom: 1rem; z-index: 9999; cursor: pointer;
+  cursor: pointer;
   padding: 0.4rem 0.9rem; font: 0.85rem FontinRegular, Verdana, sans-serif; letter-spacing: 0.03em;
   color: var(--gold); background: rgba(14, 17, 21, 0.92); border: 1px solid var(--gold-dim); border-radius: 999px;
 }
@@ -232,4 +237,12 @@
   position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 10000;
   padding: 0.6rem 1.1rem; color: var(--title); background: rgba(14, 17, 21, 0.95);
   border: 1px solid var(--gold-dim); border-radius: 4px; font: 0.9rem FontinRegular, Verdana, sans-serif;
+}
+
+/* ───────────── Font setting (html.poe2x-font, --poe2x-font set by the extension) ───────────── */
+.poe2x-font .poe2-community,
+.poe2x-font .poe2-community *,
+.poe2x-font .poe2x-float *,
+.poe2x-font .poe2x-banner {
+  font-family: var(--poe2x-font) !important;
 }

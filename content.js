@@ -18,6 +18,14 @@
     replies: { label: 'Most replies', cmp: (a, b) => b.comments - a.comments || b.activity - a.activity },
   };
   const RANGES = { all: ['All time', 0], day: ['Past 24h', 864e5], week: ['Past week', 6048e5], month: ['Past month', 2592e6] };
+  // System fonts only (nothing is downloaded). "default" leaves the forum's own font untouched.
+  const FONTS = {
+    default: ['Forum default', ''],
+    serif: ['Serif (Georgia)', 'Georgia, "Times New Roman", serif'],
+    sans: ['Sans (Segoe UI)', '"Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif'],
+    verdana: ['Verdana', 'Verdana, Geneva, sans-serif'],
+    mono: ['Monospace', 'Consolas, "Courier New", monospace'],
+  };
   const WHO = { all: 'All posts', mine: 'My posts', replied: 'Posts I replied to', both: 'Mine + replied' };
 
   // ───────────────────── Persistent state (localStorage) ─────────────────────
@@ -28,7 +36,7 @@
   let seen = store.get('seen', {});          // postId -> comment count when last opened
   let stars = new Set(store.get('stars', [])); // bookmarked post ids
 let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
-  const prefs = { density: 'comfy', range: 'all', ...store.get('prefs', {}) };
+  const prefs = { density: 'comfy', range: 'all', font: 'default', ...store.get('prefs', {}) };
 
   const savePref = (key, value) => { prefs[key] = value; store.set('prefs', prefs); };
   // Re-read before writing so changes made in another tab aren't overwritten.
@@ -51,6 +59,18 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
   // convention ("[Bug] ...", "[Bug Report] ...") plus the labels you add yourself.
   const BUG_TITLE = /^\s*[[(]\s*bugs?(?:\s*report)?\s*[\])]/i;
   const isBug = (p) => BUG_TITLE.test(p.title) || bugs.has(p.id);
+  // Font setting: a class + CSS variable on <html>, applied by styles.css to the forum content only.
+  function applyFont() {
+    const stack = (FONTS[prefs.font] || FONTS.default)[1];
+    const root = document.documentElement;
+    root.classList.toggle('poe2x-font', !!stack);
+    if (stack) root.style.setProperty('--poe2x-font', stack);
+    else root.style.removeProperty('--poe2x-font');
+  }
+  const fontOptions = () =>
+    Object.entries(FONTS).map(([k, v]) => `<option value="${k}"${k === prefs.font ? ' selected' : ''}>${v[0]}</option>`).join('');
+  const onFontChange = (e) => { savePref('font', e.target.value); applyFont(); };
+
   const readState = (p) => (seen[p.id] === undefined ? 'unread' : p.comments > seen[p.id] ? 'updated' : '');
 
   // ───────────────────────────── Helpers ─────────────────────────────
@@ -292,6 +312,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
       <div class="poe2x-opts">
         <select class="poe2x-who" title="Whose posts">${Object.entries(WHO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <select class="poe2x-range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
+        <select class="poe2x-font" title="Font">${fontOptions()}</select>
         <button type="button" data-toggle="unread">Unread only</button>
         <button type="button" data-toggle="starred">★ Bookmarked</button>
         <button type="button" data-toggle="bugs">🐞 Bug reports</button>
@@ -310,6 +331,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
       if (b) { s.sort = b.dataset.sort; update(); }
     });
     el.querySelector('.poe2x-search').addEventListener('input', (e) => { s.query = e.target.value; update(); });
+    el.querySelector('.poe2x-font').addEventListener('change', onFontChange);
     el.querySelector('.poe2x-range').addEventListener('change', (e) => { savePref('range', e.target.value); update(); });
 
     const who = el.querySelector('.poe2x-who');
@@ -444,13 +466,17 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     const on = inThread && prefs.threadCompact !== false;
     document.documentElement.classList.toggle('poe2x-tc', on);
 
-    let btn = document.getElementById('poe2x-tc-toggle');
-    if (!inThread) { btn?.remove(); return; }
-    if (!btn) {
-      btn = Object.assign(document.createElement('button'), { id: 'poe2x-tc-toggle', type: 'button', className: 'poe2x-tc-toggle' });
-      btn.addEventListener('click', () => { savePref('threadCompact', prefs.threadCompact === false); syncThread(); });
-      document.body.append(btn);
+    let float = document.getElementById('poe2x-float');
+    if (!inThread) { float?.remove(); return; }
+    if (!float) {
+      float = Object.assign(document.createElement('div'), { id: 'poe2x-float', className: 'poe2x-float' });
+      float.innerHTML = `<select class="poe2x-font-floating" title="Font">${fontOptions()}</select>
+        <button id="poe2x-tc-toggle" type="button" class="poe2x-tc-toggle"></button>`;
+      float.querySelector('select').addEventListener('change', onFontChange);
+      float.querySelector('button').addEventListener('click', () => { savePref('threadCompact', prefs.threadCompact === false); syncThread(); });
+      document.body.append(float);
     }
+    const btn = float.querySelector('button');
     btn.classList.toggle('on', on);
     btn.textContent = on ? 'Compact view: on' : 'Compact view: off';
   }
@@ -488,6 +514,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     mount(r);
   }
 
+  applyFont();
   setInterval(tick, TICK_MS);
   tick();
 })();

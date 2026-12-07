@@ -63,7 +63,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
   function applyFont() {
     const stack = (FONTS[prefs.font] || FONTS.default)[1];
     const root = document.documentElement;
-    root.classList.toggle('poe2x-font', !!stack);
+    root.classList.toggle('poe2x-custom-font', !!stack);
     if (stack) root.style.setProperty('--poe2x-font', stack);
     else root.style.removeProperty('--poe2x-font');
   }

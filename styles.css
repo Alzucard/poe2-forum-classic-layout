@@ -239,10 +239,10 @@
   border: 1px solid var(--gold-dim); border-radius: 4px; font: 0.9rem FontinRegular, Verdana, sans-serif;
 }
 
-/* ───────────── Font setting (html.poe2x-font, --poe2x-font set by the extension) ───────────── */
-.poe2x-font .poe2-community,
-.poe2x-font .poe2-community *,
-.poe2x-font .poe2x-float *,
-.poe2x-font .poe2x-banner {
+/* ───────────── Font setting (html.poe2x-custom-font, --poe2x-font set by the extension) ───────────── */
+.poe2x-custom-font .poe2-community,
+.poe2x-custom-font .poe2-community *,
+.poe2x-custom-font .poe2x-float *,
+.poe2x-custom-font .poe2x-banner {
   font-family: var(--poe2x-font) !important;
 }

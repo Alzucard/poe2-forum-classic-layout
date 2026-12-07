@@ -1,0 +1,11 @@
+{
+  "name": "poe2-forum-classic-layout",
+  "private": true,
+  "description": "End-to-end tests for the PoE2 Forum Classic Layout extension (run against the real forum).",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.49.0"
+  }
+}

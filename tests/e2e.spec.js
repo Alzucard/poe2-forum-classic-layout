@@ -129,7 +129,11 @@ test.describe('extension', () => {
 
   test('filter box narrows the list', async ({ page }) => {
     await openList(page, '/community');
-    const title = (await page.locator('.poe2x-row .poe2x-title').first().innerText()).replace(/[☆★]|PINNED|NEW/g, '').trim();
+    // Title text only: the row also holds the bookmark/bug buttons and PINNED/NEW/BUG badges.
+    const title = await page
+      .locator('.poe2x-row .poe2x-title')
+      .first()
+      .evaluate((el) => [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim());
     await page.locator('.poe2x-search').fill(title.slice(0, 12));
     await expect(page.locator('.poe2x-row').first()).toBeVisible();
     await page.locator('.poe2x-search').fill('zzzz-no-such-topic-zzzz');

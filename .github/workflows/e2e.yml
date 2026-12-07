@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
   schedule:
     # Daily check that the extension still works against the live forum.
-    - cron: '23 6 * * *'
+    # GitHub cron is UTC only: 07:30 UTC = 20:30 NZDT (summer) / 19:30 NZST (winter), i.e. around 20:00 NZ time all year.
+    - cron: '30 7 * * *'
 
 permissions:
   contents: read

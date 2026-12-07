@@ -39,7 +39,7 @@
 }
 
 /* Form controls */
-.poe2-community input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.poe2-community input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]),
 .poe2-community textarea,
 .poe2-community .poe-select,
 .poe2-community [contenteditable="true"] {
@@ -49,11 +49,13 @@
 .poe2-community input:focus, .poe2-community textarea:focus, .poe2-community [contenteditable="true"]:focus {
   outline: none; border-color: var(--gold) !important;
 }
-.poe2-community button[type="submit"] {
+.poe2-community button[type="submit"],
+.poe2-community input[type="submit"] { /* the new/edit post form uses an <input type="submit"> */
   background: var(--gold) !important; color: var(--ink) !important; border: 0 !important; border-radius: 3px;
   padding: 0.5rem 1.4rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer;
 }
-.poe2-community button[type="submit"]:hover { background: var(--gold-hi) !important; }
+.poe2-community button[type="submit"]:hover,
+.poe2-community input[type="submit"]:hover { background: var(--gold-hi) !important; }
 
 /* ───────────── Topic list: hide the native feed while ours is active ───────────── */
 .poe2x-on .feed.home__content,

@@ -9,6 +9,7 @@
   const ACTIVITY_WORKERS = 4;  // parallel comment fetches
   const FRESH_MS = 6 * 3600e3; // "NEW" badge window
   const TICK_MS = 400;         // SPA route polling interval
+  const BUG_INTENT = 'poe2x:bugIntent'; // sessionStorage flag set by the "+ Bug report" button
 
   const SORTS = {
     activity: { label: 'Latest activity', cmp: (a, b) => b.activity - a.activity },
@@ -26,6 +27,7 @@
   };
   let seen = store.get('seen', {});          // postId -> comment count when last opened
   let stars = new Set(store.get('stars', [])); // bookmarked post ids
+let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
   const prefs = { density: 'comfy', range: 'all', ...store.get('prefs', {}) };
 
   const savePref = (key, value) => { prefs[key] = value; store.set('prefs', prefs); };
@@ -40,6 +42,15 @@
     if (!stars.delete(id)) stars.add(id);
     store.set('stars', [...stars]);
   }
+  function toggleBug(id) {
+    bugs = new Set(store.get('bugs', []));
+    if (!bugs.delete(id)) bugs.add(id);
+    store.set('bugs', [...bugs]);
+  }
+  // "Bug Reports" is a virtual category: the forum has no such tag, so it is built from a title
+  // convention ("[Bug] ...", "[Bug Report] ...") plus the labels you add yourself.
+  const BUG_TITLE = /^\s*[[(]\s*bugs?(?:\s*report)?\s*[\])]/i;
+  const isBug = (p) => BUG_TITLE.test(p.title) || bugs.has(p.id);
   const readState = (p) => (seen[p.id] === undefined ? 'unread' : p.comments > seen[p.id] ? 'updated' : '');
 
   // ───────────────────────────── Helpers ─────────────────────────────
@@ -190,7 +201,16 @@
         </a>`;
       })
       .join('');
-    if (s.cats.innerHTML !== html) s.cats.innerHTML = html;
+    const bugPosts = s.posts.filter(isBug);
+    const lastBug = bugPosts.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
+    const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" href="#">
+          <span class="poe2x-cat-glyph">🐞</span>
+          <span class="poe2x-cat-name"><b>Bug Reports</b><small>Topics titled [Bug] or labeled as a bug (added by this extension)</small></span>
+          <span class="poe2x-cat-count">${bugPosts.length}<small>topics</small></span>
+          <span class="poe2x-cat-last">${lastBug ? `${esc(lastBug.title)}<small>${ago(lastBug.activity)}</small>` : '<small>no topics</small>'}</span>
+        </a>`;
+    const all = html + bugRow;
+    if (s.cats.innerHTML !== all) s.cats.innerHTML = all;
   }
 
   function visiblePosts(s) {
@@ -207,19 +227,23 @@
       .filter(whoTest)
       .filter((p) => !s.unreadOnly || readState(p))
       .filter((p) => !s.starredOnly || stars.has(p.id))
+      .filter((p) => !s.bugsOnly || isBug(p))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || SORTS[s.sort].cmp(a, b));
   }
 
   function rowHtml(p, now) {
     const read = readState(p);
     const starred = stars.has(p.id);
-    const badges = (p.pinned ? '<i class="poe2x-pin">PINNED</i>' : '') + (now - p.created < FRESH_MS ? '<i class="poe2x-new">NEW</i>' : '');
+    const badges =
+      (p.pinned ? '<i class="poe2x-pin">PINNED</i>' : '') +
+      (isBug(p) ? '<i class="poe2x-bugtag">BUG</i>' : '') +
+      (now - p.created < FRESH_MS ? '<i class="poe2x-new">NEW</i>' : '');
     const tags = p.tags.map((t) => `<span class="poe2x-tag">${esc(t.title)}</span>`).join('');
     const avatar = p.avatar ? `<img class="poe2x-avatar" src="${esc(p.avatar)}" alt="">` : '';
     return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="/community/post/${p.id}">
       <span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}">${p.votes}<small>votes</small></span>
       <span class="poe2x-main">
-        <span class="poe2x-title"><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${starred ? '★' : '☆'}</button>${badges}${esc(p.title)}</span>
+        <span class="poe2x-title"><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${starred ? '★' : '☆'}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">🐞</button>${badges}${esc(p.title)}</span>
         <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
         <span class="poe2x-meta">${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
       </span>
@@ -248,6 +272,7 @@
     s.el.classList.toggle('compact', prefs.density === 'compact');
     s.el.querySelector('[data-toggle="unread"]').classList.toggle('active', s.unreadOnly);
     s.el.querySelector('[data-toggle="starred"]').classList.toggle('active', s.starredOnly);
+    s.el.querySelector('[data-toggle="bugs"]').classList.toggle('active', s.bugsOnly);
     s.el.querySelector('[data-toggle="density"]').textContent = prefs.density === 'compact' ? 'Comfortable' : 'Compact';
     s.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sort === s.sort));
   }
@@ -257,7 +282,10 @@
       <h2 class="poe2x-title-h">${esc(r.tag ? r.tag.replace(/-/g, ' ') : 'Latest topics')}</h2>
       <div class="poe2x-bar">
         <div class="poe2x-tabs">${Object.entries(SORTS).map(([k, v]) => `<button type="button" data-sort="${k}">${v.label}</button>`).join('')}</div>
-        <a class="poe2x-newthread" href="/community/new-post">+ New thread</a>
+        <span class="poe2x-actions">
+          <a class="poe2x-newbug" href="/community/new-post">+ Bug report</a>
+          <a class="poe2x-newthread" href="/community/new-post">+ New thread</a>
+        </span>
         <span class="poe2x-count"></span>
         <input class="poe2x-search" type="search" placeholder="Filter topics…" />
       </div>
@@ -266,6 +294,7 @@
         <select class="poe2x-range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
         <button type="button" data-toggle="unread">Unread only</button>
         <button type="button" data-toggle="starred">★ Bookmarked</button>
+        <button type="button" data-toggle="bugs">🐞 Bug reports</button>
         <button type="button" data-toggle="density">Compact</button>
         <button type="button" data-toggle="markread">Mark all read</button>
       </div>
@@ -294,11 +323,25 @@
       const toggle = e.target.closest('[data-toggle]')?.dataset.toggle;
       if (toggle === 'unread') s.unreadOnly = !s.unreadOnly;
       else if (toggle === 'starred') s.starredOnly = !s.starredOnly;
+      else if (toggle === 'bugs') s.bugsOnly = !s.bugsOnly;
       else if (toggle === 'density') savePref('density', prefs.density === 'compact' ? 'comfy' : 'compact');
       else if (toggle === 'markread') markSeen(s.posts.map((p) => [p.id, p.comments]));
       else return;
       update();
     });
+
+    // The virtual "Bug Reports" category row filters the list below it instead of navigating.
+    s.cats.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-cat="bugs"]')) return;
+      e.preventDefault();
+      s.bugsOnly = !s.bugsOnly;
+      update();
+      s.list.scrollIntoView({ block: 'start' });
+    });
+
+    // "+ Bug report" opens the normal new-post form; remember the intent so the form gets "[Bug] ".
+    el.querySelector('.poe2x-newbug').addEventListener('click', () => sessionStorage.setItem(BUG_INTENT, '1'));
+    el.querySelector('.poe2x-newthread').addEventListener('click', () => sessionStorage.removeItem(BUG_INTENT));
 
     // Opening a topic marks it read; the star button toggles a bookmark instead of navigating.
     const onRowClick = (e) => {
@@ -307,6 +350,10 @@
       if (e.target.closest('.poe2x-star')) {
         e.preventDefault();
         toggleStar(+row.dataset.id);
+        render();
+      } else if (e.target.closest('.poe2x-bugbtn')) {
+        e.preventDefault();
+        toggleBug(+row.dataset.id);
         render();
       } else if (e.type === 'click' || e.button === 1) { // left or middle click, not right
         markSeen([[row.dataset.id, +row.dataset.c]]);
@@ -330,6 +377,7 @@
       who: 'all',
       unreadOnly: false,
       starredOnly: false,
+      bugsOnly: false,
       shown: PAGE_STEP,
       loading: true,
       scanned: false,
@@ -407,10 +455,31 @@
     btn.textContent = on ? 'Compact view: on' : 'Compact view: off';
   }
 
+  // ───────────────────────────── Bug report starter ─────────────────────────────
+  // Arriving from "+ Bug report": put "[Bug] " in the new-post title (once) and show a short hint.
+  function syncNewPost() {
+    if (!/^\/community\/new-post(?:\/.*)?$/.test(location.pathname) || !sessionStorage.getItem(BUG_INTENT)) return;
+    const input = document.querySelector('.new-post-form__post-title input');
+    if (!input) return; // form not rendered yet: try again next tick
+    sessionStorage.removeItem(BUG_INTENT);
+    if (!input.value) {
+      // Use the native setter + an input event so the site's framework registers the change.
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '[Bug] ');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const note = Object.assign(document.createElement('div'), {
+      className: 'poe2x-banner',
+      textContent: 'Bug report: keep the "[Bug]" prefix in the title so it shows up under Bug Reports.',
+    });
+    document.body.append(note);
+    setTimeout(() => note.remove(), 8000);
+  }
+
   // ───────────────────────────── Router ─────────────────────────────
   // The site is a SPA, so poll the URL and (re)mount whichever view the current page needs.
   function tick() {
     syncThread();
+    syncNewPost();
     const r = route();
     if (!r) { teardown(); return; }
     if (location.pathname === failedPath) return;

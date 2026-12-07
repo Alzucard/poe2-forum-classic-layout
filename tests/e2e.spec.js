@@ -99,6 +99,16 @@ test.describe('extension', () => {
     await expect(page.locator('.feed.home__content')).toBeHidden(); // native feed replaced
   });
 
+  test('landing page: Bug Reports category, filter and bug-report button', async ({ page }) => {
+    await openList(page, '/community');
+    await expect(page.locator('#poe2x-root .poe2x-newbug')).toHaveAttribute('href', '/community/new-post');
+    const bugRow = page.locator('#poe2x-root .poe2x-cat[data-cat="bugs"]');
+    await expect(bugRow).toBeVisible();
+    await bugRow.click();
+    await expect(page.locator('[data-toggle="bugs"]')).toHaveClass(/active/);
+    await expect(page.locator('#poe2x-root')).toBeVisible(); // filtering never navigates away
+  });
+
   test('category page renders its own list', async ({ page }) => {
     await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
     const href = await page.locator('.category-overview a.category-link').first().getAttribute('href');

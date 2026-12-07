@@ -25,10 +25,19 @@ coherent look across the whole forum.
 
 ## Install
 
-1. Download or clone this repository.
+**From a release (recommended):**
+
+1. Download `poe2-forum-classic-layout-1.0.zip` from the
+   [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
-3. Click **Load unpacked** and select this folder.
+3. Click **Load unpacked** and select the unzipped folder.
 4. Open <https://pathofexile2.com/community>.
+
+**From source:** clone this repository and load the folder with **Load unpacked**. Only
+`manifest.json`, `content.js` and `styles.css` are needed by the extension.
+
+Updating: download the new zip, replace the folder contents, then click the reload icon on the
+extension's card in `chrome://extensions`.
 
 ## How it works
 

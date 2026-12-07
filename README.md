@@ -19,6 +19,7 @@ coherent look across the whole forum.
 - **Filters:** text filter, time range (24h / week / month), unread only, bookmarked only, and
   *My posts* / *Posts I replied to* / *Mine + replied*.
 - **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*.
+- **Font setting** (system fonts) for the forum content, on the list and on thread pages.
 - **Compact mode** for the list, and a **compact thread view** with a floating on/off toggle.
 - **+ New thread** button that opens the forum's own new-post page.
 - **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a 🐞 label button on every
@@ -33,7 +34,7 @@ coherent look across the whole forum.
 
 **From a release (recommended):**
 
-1. Download `poe2-forum-classic-layout-1.0.4.zip` from the
+1. Download `poe2-forum-classic-layout-1.0.5.zip` from the
    [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select the unzipped folder.

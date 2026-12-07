@@ -94,6 +94,7 @@ test.describe('extension', () => {
   test('landing page: category index and topic list', async ({ page }) => {
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-cat').first()).toBeVisible();
+    await expect(page.locator('#poe2x-root .poe2x-created').first()).toContainText(/created .+ ago|created just now/);
     await expect(page.locator('#poe2x-root .poe2x-newthread')).toHaveAttribute('href', '/community/new-post');
     await expect(page.locator('.feed.home__content')).toBeHidden(); // native feed replaced
   });

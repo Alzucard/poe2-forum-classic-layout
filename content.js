@@ -221,10 +221,10 @@
       <span class="poe2x-main">
         <span class="poe2x-title"><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${starred ? '★' : '☆'}</button>${badges}${esc(p.title)}</span>
         <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
-        <span class="poe2x-meta">${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span></span>
+        <span class="poe2x-meta">${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
       </span>
       <span class="poe2x-replies">${p.comments}<small>${read === 'updated' ? `+${p.comments - seen[p.id]} new` : 'replies'}</small></span>
-      <span class="poe2x-when">${ago(p.activity)}<small>${p.activity > p.created ? 'last reply' : 'posted'}</small></span>
+      <span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}">${ago(p.activity)}<small>${p.activity > p.created ? 'last reply' : 'posted'}</small></span>
     </a>`;
   }
 

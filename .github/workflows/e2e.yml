@@ -11,7 +11,7 @@ on:
     - cron: '30 7 * * *'
 
 permissions:
-  contents: read
+  contents: write # only used to publish the compatibility status branch (see last step)
 
 concurrency:
   group: e2e
@@ -38,3 +38,22 @@ jobs:
             playwright-report/
             test-results/
           retention-days: 14
+      # Publishes the result as a tiny JSON file on an orphan `status` branch; the README banner reads it.
+      # Skipped for pull requests (read-only token) and cancelled runs.
+      - name: Publish compatibility status
+        if: always() && github.event_name != 'pull_request' && (job.status == 'success' || job.status == 'failure')
+        env:
+          RESULT: ${{ job.status }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          now=$(date -u +'%Y-%m-%d %H:%M UTC')
+          if [ "$RESULT" = "success" ]; then msg="compatible, tested $now"; color=brightgreen
+          else msg="NOT compatible, tested $now"; color=red; fi
+          mkdir /tmp/status && cd /tmp/status
+          git init -q -b status
+          printf '{"schemaVersion":1,"label":"forum compatibility","message":"%s","color":"%s"}\n' "$msg" "$color" > status.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add status.json
+          git commit -q -m "Status: $msg"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" status

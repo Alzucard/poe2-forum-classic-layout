@@ -1,5 +1,7 @@
 # PoE2 Forum Classic Layout
 
+[![Forum compatibility](https://img.shields.io/endpoint?style=for-the-badge&cacheSeconds=300&url=https%3A%2F%2Fraw.githubusercontent.com%2FAlzucard%2Fpoe2-forum-classic-layout%2Fstatus%2Fstatus.json)](https://github.com/Alzucard/poe2-forum-classic-layout/actions/workflows/e2e.yml)
+
 [![Downloads](https://img.shields.io/github/downloads/Alzucard/poe2-forum-classic-layout/total)](https://github.com/Alzucard/poe2-forum-classic-layout/releases)
 
 A Chrome extension that turns the [Path of Exile 2 forum](https://pathofexile2.com/community) into a

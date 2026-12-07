@@ -1,5 +1,7 @@
 # PoE2 Forum Classic Layout
 
+[![Downloads](https://img.shields.io/github/downloads/Alzucard/poe2-forum-classic-layout/total)](https://github.com/Alzucard/poe2-forum-classic-layout/releases)
+
 A Chrome extension that turns the [Path of Exile 2 forum](https://pathofexile2.com/community) into a
 compact, classic-style forum: a sortable topic list, a category index, filters, and a darker, more
 coherent look across the whole forum.

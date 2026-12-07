@@ -21,6 +21,10 @@ coherent look across the whole forum.
 - **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*.
 - **Compact mode** for the list, and a **compact thread view** with a floating on/off toggle.
 - **+ New thread** button that opens the forum's own new-post page.
+- **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a 🐞 label button on every
+  topic, and a **+ Bug report** button that starts a new post with `[Bug] ` in the title. Bug topics are
+  recognised by a `[Bug]` / `[Bug Report]` title prefix. Bug Reports exists only in browsers running
+  this extension; posts themselves are filed under the forum's real *Feedback* tag.
 - **Shared theme** for threads and the new/edit post forms so every forum page looks the same.
 
 ![Compact density](docs/topic-list-compact.jpg)

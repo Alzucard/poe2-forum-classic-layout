@@ -126,6 +126,17 @@ test.describe('extension', () => {
     await expect(page.locator('.poe2x-row')).toHaveCount(0);
   });
 
+  test('scrolling to the bottom of a long category does not crash the page', async ({ page }) => {
+    // The forum's own "load more" throws on page 2 (TypeError ... reading 'id') and replaces the view.
+    await openList(page, '/community/discussion');
+    for (let i = 0; i < 4; i++) {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(1000);
+    }
+    await expect(page.locator('.error-section')).toHaveCount(0);
+    await expect(page.locator('#poe2x-root .poe2x-row').first()).toBeVisible();
+  });
+
   test('thread page: compact view and toggle', async ({ page }) => {
     await openList(page, '/community');
     const href = await page.locator('.poe2x-row').first().getAttribute('href');

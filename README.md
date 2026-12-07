@@ -36,7 +36,7 @@ coherent look across the whole forum.
 4. Open <https://pathofexile2.com/community>.
 
 **From source:** clone this repository and load the folder with **Load unpacked**. Only
-`manifest.json`, `content.js` and `styles.css` are needed by the extension.
+`manifest.json`, `content.js`, `page-guard.js` and `styles.css` are needed by the extension.
 
 Updating: download the new zip, replace the folder contents, then click the reload icon on the
 extension's card in `chrome://extensions`.

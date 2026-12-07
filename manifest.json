@@ -10,6 +10,17 @@
         "https://www.pathofexile2.com/community*"
       ],
       "js": [
+        "page-guard.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://pathofexile2.com/community*",
+        "https://www.pathofexile2.com/community*"
+      ],
+      "js": [
         "content.js"
       ],
       "css": [

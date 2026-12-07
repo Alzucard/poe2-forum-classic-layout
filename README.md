@@ -1,0 +1,54 @@
+# PoE2 Forum Classic Layout
+
+A Chrome extension that turns the [Path of Exile 2 forum](https://pathofexile2.com/community) into a
+compact, classic-style forum: a sortable topic list, a category index, filters, and a darker, more
+coherent look across the whole forum.
+
+> Unofficial. Not affiliated with or endorsed by Grinding Gear Games. See [Disclaimer](#disclaimer).
+
+![Topic list with category index](docs/topic-list.jpg)
+
+*Screenshots use mock data, not real forum posts.*
+
+## Features
+
+- **Topic list** with tabs: Latest activity, New, Top, Most replies. Pinned topics stay on top.
+- **Category index** on the forum home: one row per category with topic count and latest topic.
+- **Filters:** text filter, time range (24h / week / month), unread only, bookmarked only, and
+  *My posts* / *Posts I replied to* / *Mine + replied*.
+- **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*.
+- **Compact mode** for the list, and a **compact thread view** with a floating on/off toggle.
+- **+ New thread** button that opens the forum's own new-post page.
+- **Shared theme** for threads and the new/edit post forms so every forum page looks the same.
+
+![Compact density](docs/topic-list-compact.jpg)
+
+## Install
+
+1. Download or clone this repository.
+2. Open `chrome://extensions` and turn on **Developer mode**.
+3. Click **Load unpacked** and select this folder.
+4. Open <https://pathofexile2.com/community>.
+
+## How it works
+
+The forum's own feed has no "last reply" information. The extension reads the forum's
+`/internal-api/community/...` endpoints (the same ones the site itself uses) to load posts and, for
+posts that have comments, their replies, so it can order by latest activity and find your replies.
+Everything runs in your browser. Settings, read state and bookmarks live in `localStorage`; nothing
+is sent anywhere except to pathofexile2.com.
+
+"My posts" needs your forum name (e.g. `Name#1234`). The extension tries to read it from the site
+header and otherwise asks once.
+
+## Disclaimer
+
+This project is not made by or affiliated with Grinding Gear Games. It relies on undocumented
+internal endpoints that can change or disappear without notice, and it makes extra requests to the
+forum. GGG's [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy)
+restrict automated access and inspecting the site's communication protocols, so use it at your own
+discretion.
+
+## License
+
+[MIT-0](LICENSE)

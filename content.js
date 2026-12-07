@@ -1,0 +1,424 @@
+(() => {
+  'use strict';
+
+  // ───────────────────────────── Config ─────────────────────────────
+  const API = '/internal-api/community';
+  const MAX_POSTS = 300;       // newest posts loaded per list
+  const FETCH_PAGE = 100;      // posts per API request
+  const PAGE_STEP = 50;        // rows shown per "Show more"
+  const ACTIVITY_WORKERS = 4;  // parallel comment fetches
+  const FRESH_MS = 6 * 3600e3; // "NEW" badge window
+  const TICK_MS = 400;         // SPA route polling interval
+
+  const SORTS = {
+    activity: { label: 'Latest activity', cmp: (a, b) => b.activity - a.activity },
+    new: { label: 'New', cmp: (a, b) => b.created - a.created },
+    top: { label: 'Top', cmp: (a, b) => b.votes - a.votes || b.activity - a.activity },
+    replies: { label: 'Most replies', cmp: (a, b) => b.comments - a.comments || b.activity - a.activity },
+  };
+  const RANGES = { all: ['All time', 0], day: ['Past 24h', 864e5], week: ['Past week', 6048e5], month: ['Past month', 2592e6] };
+  const WHO = { all: 'All posts', mine: 'My posts', replied: 'Posts I replied to', both: 'Mine + replied' };
+
+  // ───────────────────── Persistent state (localStorage) ─────────────────────
+  const store = {
+    get: (k, d) => { try { return JSON.parse(localStorage.getItem('poe2x:' + k)) ?? d; } catch (_) { return d; } },
+    set: (k, v) => localStorage.setItem('poe2x:' + k, JSON.stringify(v)),
+  };
+  let seen = store.get('seen', {});          // postId -> comment count when last opened
+  let stars = new Set(store.get('stars', [])); // bookmarked post ids
+  const prefs = { density: 'comfy', range: 'all', ...store.get('prefs', {}) };
+
+  const savePref = (key, value) => { prefs[key] = value; store.set('prefs', prefs); };
+  // Re-read before writing so changes made in another tab aren't overwritten.
+  function markSeen(entries) {
+    seen = store.get('seen', {});
+    for (const [id, count] of entries) seen[id] = count;
+    store.set('seen', seen);
+  }
+  function toggleStar(id) {
+    stars = new Set(store.get('stars', []));
+    if (!stars.delete(id)) stars.add(id);
+    store.set('stars', [...stars]);
+  }
+  const readState = (p) => (seen[p.id] === undefined ? 'unread' : p.comments > seen[p.id] ? 'updated' : '');
+
+  // ───────────────────────────── Helpers ─────────────────────────────
+  const esc = (s) =>
+    String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function ago(ms) {
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    for (const [unit, secs] of [['y', 31536000], ['mo', 2592000], ['d', 86400], ['h', 3600], ['m', 60]]) {
+      if (s >= secs) return `${Math.floor(s / secs)}${unit} ago`;
+    }
+    return 'just now';
+  }
+
+  // ProseMirror JSON -> plain text.
+  function plainText(node) {
+    if (!node) return '';
+    if (node.text) return node.text;
+    if (node.type === 'hardBreak') return ' ';
+    return (node.content || []).map(plainText).join(node.type === 'doc' ? ' ' : '');
+  }
+
+  // Newest non-deleted comment time (ms); collects commenter names into `authors`.
+  function scanComments(list, authors) {
+    let newest = 0;
+    for (const c of list || []) {
+      if (c.deleted) continue;
+      if (c.author?.name) authors.add(c.author.name);
+      newest = Math.max(newest, Date.parse(c.createTime) || 0, scanComments(c.comments, authors));
+    }
+    return newest;
+  }
+
+  // ───────────────────────────── "Me" ─────────────────────────────
+  // Remembered name, else best effort from a profile link in the site header.
+  function myName() {
+    if (prefs.me) return prefs.me;
+    const a = document.querySelector('header a[href*="view-profile/"], nav a[href*="view-profile/"]');
+    const m = a && decodeURIComponent(a.getAttribute('href')).match(/view-profile\/([^/?#]+)/);
+    return m ? m[1].replace(/-(\d{4})$/, '#$1') : '';
+  }
+
+  // Returns name => boolean. "Name#1234" matches exactly; plain "Name" matches any discriminator.
+  function nameMatcher() {
+    const me = myName().toLowerCase();
+    if (!me) return () => false;
+    return me.includes('#')
+      ? (name) => String(name).toLowerCase() === me
+      : (name) => String(name).toLowerCase().split('#')[0] === me;
+  }
+
+  function askName() {
+    const v = prompt('Your forum name (e.g. Name#1234):', myName());
+    if (!v || !v.trim()) return false;
+    savePref('me', v.trim());
+    return true;
+  }
+
+  // ───────────────────────────── Data ─────────────────────────────
+  async function fetchPosts(tag) {
+    const out = [];
+    for (let offset = 0; offset < MAX_POSTS; offset += FETCH_PAGE) {
+      const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
+      const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      out.push(...json.data);
+      if (offset + FETCH_PAGE >= (json.meta?.pagination?.total ?? 0)) break;
+    }
+    return out.map((p) => {
+      const created = Date.parse(p.createTime) || 0;
+      return {
+        id: p.id,
+        title: p.title || '(untitled)',
+        excerpt: plainText(p.content).replace(/\s+/g, ' ').trim().slice(0, 140),
+        author: p.author?.name || 'unknown',
+        staff: !!p.author?.staff,
+        avatar: p.author?.avatar,
+        created,
+        activity: created, // upgraded to the newest reply time by loadActivity()
+        comments: p.commentCount || 0,
+        votes: p.voteCount || 0,
+        pinned: !!p.pinned,
+        repliers: null,    // Set of commenter names, filled by loadActivity()
+        tags: (p.tags || []).map((t) => ({ id: t.id, title: t.title })),
+      };
+    });
+  }
+
+  // The list API has no "last reply" field, so read each commented post's comments.
+  async function loadActivity(s) {
+    const withComments = s.posts.filter((p) => p.comments > 0);
+    const cacheKey = (p) => `poe2x2:${p.id}:${p.comments}`;
+    const apply = (p, newest, names) => { p.activity = Math.max(p.created, newest); p.repliers = new Set(names); };
+
+    for (const p of withComments) {
+      try {
+        const hit = JSON.parse(sessionStorage.getItem(cacheKey(p)));
+        if (hit) apply(p, hit.t, hit.a);
+      } catch (_) { /* ignore a bad cache entry */ }
+    }
+
+    const todo = withComments.filter((p) => !p.repliers);
+    const worker = async () => {
+      while (todo.length && state === s) {
+        const p = todo.shift();
+        try {
+          const res = await fetch(`${API}/posts/${p.id}/comments?sort=new`, { credentials: 'same-origin' });
+          if (!res.ok) continue;
+          const names = new Set();
+          const newest = scanComments((await res.json()).data, names);
+          apply(p, newest, names);
+          sessionStorage.setItem(cacheKey(p), JSON.stringify({ t: newest, a: [...names] }));
+          scheduleRender();
+        } catch (_) { /* leave activity = created */ }
+      }
+    };
+    await Promise.all(Array.from({ length: ACTIVITY_WORKERS }, worker));
+    s.scanned = true;
+    scheduleRender();
+  }
+
+  // ───────────────────────────── Topic list view ─────────────────────────────
+  let state = null; // active list view: see build()
+  let renderTimer = 0;
+
+  function scheduleRender() {
+    clearTimeout(renderTimer);
+    renderTimer = setTimeout(render, 150);
+  }
+
+  // Compact category index (landing page only), built from the site's own category cards.
+  function renderCats(s) {
+    const html = [...document.querySelectorAll('.category-overview a.category-link')]
+      .map((a) => {
+        const href = a.getAttribute('href');
+        const id = href.split('/')[2];
+        const inCat = s.posts.filter((p) => p.tags.some((t) => t.id === id));
+        const last = inCat.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
+        const icon = a.querySelector('img')?.src;
+        const title = a.querySelector('.category-link__title')?.textContent || id;
+        const description = a.querySelector('.category-link__description')?.textContent || '';
+        return `<a class="poe2x-cat" href="${esc(href)}">
+          ${icon ? `<img src="${esc(icon)}" alt="">` : '<span></span>'}
+          <span class="poe2x-cat-name"><b>${esc(title)}</b><small>${esc(description)}</small></span>
+          <span class="poe2x-cat-count">${inCat.length}<small>topics</small></span>
+          <span class="poe2x-cat-last">${last ? `${esc(last.title)}<small>${ago(last.activity)}</small>` : '<small>no topics</small>'}</span>
+        </a>`;
+      })
+      .join('');
+    if (s.cats.innerHTML !== html) s.cats.innerHTML = html;
+  }
+
+  function visiblePosts(s) {
+    const q = s.query.trim().toLowerCase();
+    const span = (RANGES[prefs.range] || RANGES.all)[1];
+    const isMe = nameMatcher();
+    const mine = (p) => isMe(p.author);
+    const replied = (p) => !!p.repliers && [...p.repliers].some(isMe);
+    const whoTest = { all: () => true, mine, replied, both: (p) => mine(p) || replied(p) }[s.who];
+
+    return s.posts
+      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q) || p.author.toLowerCase().includes(q))
+      .filter((p) => !span || Date.now() - p.activity < span)
+      .filter(whoTest)
+      .filter((p) => !s.unreadOnly || readState(p))
+      .filter((p) => !s.starredOnly || stars.has(p.id))
+      .sort((a, b) => Number(b.pinned) - Number(a.pinned) || SORTS[s.sort].cmp(a, b));
+  }
+
+  function rowHtml(p, now) {
+    const read = readState(p);
+    const starred = stars.has(p.id);
+    const badges = (p.pinned ? '<i class="poe2x-pin">PINNED</i>' : '') + (now - p.created < FRESH_MS ? '<i class="poe2x-new">NEW</i>' : '');
+    const tags = p.tags.map((t) => `<span class="poe2x-tag">${esc(t.title)}</span>`).join('');
+    const avatar = p.avatar ? `<img class="poe2x-avatar" src="${esc(p.avatar)}" alt="">` : '';
+    return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="/community/post/${p.id}">
+      <span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}">${p.votes}<small>votes</small></span>
+      <span class="poe2x-main">
+        <span class="poe2x-title"><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${starred ? '★' : '☆'}</button>${badges}${esc(p.title)}</span>
+        <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
+        <span class="poe2x-meta">${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span></span>
+      </span>
+      <span class="poe2x-replies">${p.comments}<small>${read === 'updated' ? `+${p.comments - seen[p.id]} new` : 'replies'}</small></span>
+      <span class="poe2x-when">${ago(p.activity)}<small>${p.activity > p.created ? 'last reply' : 'posted'}</small></span>
+    </a>`;
+  }
+
+  function render() {
+    if (!state || !state.el.isConnected) return;
+    const s = state;
+    if (!s.tag) renderCats(s);
+
+    const rows = visiblePosts(s);
+    const now = Date.now();
+    s.list.innerHTML =
+      rows.slice(0, s.shown).map((p) => rowHtml(p, now)).join('') ||
+      `<div class="poe2x-empty">${s.loading ? 'Loading…' : 'No posts found.'}</div>`;
+
+    const left = rows.length - s.shown;
+    s.more.hidden = left <= 0;
+    s.more.textContent = `Show more (${left} left)`;
+    const scanning = (s.who === 'replied' || s.who === 'both') && !s.scanned;
+    s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${scanning ? ' (scanning replies…)' : ''}`;
+
+    s.el.classList.toggle('compact', prefs.density === 'compact');
+    s.el.querySelector('[data-toggle="unread"]').classList.toggle('active', s.unreadOnly);
+    s.el.querySelector('[data-toggle="starred"]').classList.toggle('active', s.starredOnly);
+    s.el.querySelector('[data-toggle="density"]').textContent = prefs.density === 'compact' ? 'Comfortable' : 'Compact';
+    s.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sort === s.sort));
+  }
+
+  const listHtml = (r) => `
+      <div class="poe2x-cats"></div>
+      <h2 class="poe2x-title-h">${esc(r.tag ? r.tag.replace(/-/g, ' ') : 'Latest topics')}</h2>
+      <div class="poe2x-bar">
+        <div class="poe2x-tabs">${Object.entries(SORTS).map(([k, v]) => `<button type="button" data-sort="${k}">${v.label}</button>`).join('')}</div>
+        <a class="poe2x-newthread" href="/community/new-post">+ New thread</a>
+        <span class="poe2x-count"></span>
+        <input class="poe2x-search" type="search" placeholder="Filter topics…" />
+      </div>
+      <div class="poe2x-opts">
+        <select class="poe2x-who" title="Whose posts">${Object.entries(WHO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
+        <select class="poe2x-range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
+        <button type="button" data-toggle="unread">Unread only</button>
+        <button type="button" data-toggle="starred">★ Bookmarked</button>
+        <button type="button" data-toggle="density">Compact</button>
+        <button type="button" data-toggle="markread">Mark all read</button>
+      </div>
+      <div class="poe2x-list"></div>
+      <button type="button" class="poe2x-more" hidden></button>`;
+
+  function bindControls(s) {
+    const { el } = s;
+    const update = () => { s.shown = PAGE_STEP; render(); }; // any filter change restarts paging
+
+    s.tabs.addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (b) { s.sort = b.dataset.sort; update(); }
+    });
+    el.querySelector('.poe2x-search').addEventListener('input', (e) => { s.query = e.target.value; update(); });
+    el.querySelector('.poe2x-range').addEventListener('change', (e) => { savePref('range', e.target.value); update(); });
+
+    const who = el.querySelector('.poe2x-who');
+    who.addEventListener('change', () => {
+      if (who.value !== 'all' && !myName() && !askName()) who.value = 'all';
+      s.who = who.value;
+      update();
+    });
+
+    el.querySelector('.poe2x-opts').addEventListener('click', (e) => {
+      const toggle = e.target.closest('[data-toggle]')?.dataset.toggle;
+      if (toggle === 'unread') s.unreadOnly = !s.unreadOnly;
+      else if (toggle === 'starred') s.starredOnly = !s.starredOnly;
+      else if (toggle === 'density') savePref('density', prefs.density === 'compact' ? 'comfy' : 'compact');
+      else if (toggle === 'markread') markSeen(s.posts.map((p) => [p.id, p.comments]));
+      else return;
+      update();
+    });
+
+    // Opening a topic marks it read; the star button toggles a bookmark instead of navigating.
+    const onRowClick = (e) => {
+      const row = e.target.closest('.poe2x-row');
+      if (!row) return;
+      if (e.target.closest('.poe2x-star')) {
+        e.preventDefault();
+        toggleStar(+row.dataset.id);
+        render();
+      } else if (e.type === 'click' || e.button === 1) { // left or middle click, not right
+        markSeen([[row.dataset.id, +row.dataset.c]]);
+      }
+    };
+    s.list.addEventListener('click', onRowClick);
+    s.list.addEventListener('auxclick', onRowClick);
+    s.more.addEventListener('click', () => { s.shown += PAGE_STEP; render(); });
+  }
+
+  function build(r) {
+    const el = document.createElement('section');
+    el.id = 'poe2x-root';
+    el.innerHTML = listHtml(r);
+    const s = {
+      key: location.pathname,
+      tag: r.tag,
+      sort: r.sort,
+      posts: [],
+      query: '',
+      who: 'all',
+      unreadOnly: false,
+      starredOnly: false,
+      shown: PAGE_STEP,
+      loading: true,
+      scanned: false,
+      el,
+      cats: el.querySelector('.poe2x-cats'),
+      heading: el.querySelector('.poe2x-title-h'),
+      list: el.querySelector('.poe2x-list'),
+      more: el.querySelector('.poe2x-more'),
+      count: el.querySelector('.poe2x-count'),
+      tabs: el.querySelector('.poe2x-tabs'),
+    };
+    bindControls(s);
+    return s;
+  }
+
+  function teardown() {
+    state?.el.remove();
+    state = null;
+    document.documentElement.classList.remove('poe2x-on');
+  }
+
+  let failedPath = ''; // path whose load failed; not retried until the user navigates away
+
+  async function mount(r) {
+    const host = document.querySelector('.poe2-community .home');
+    // SPA not rendered yet (the landing page also needs the category cards): retry next tick.
+    if (!host || (!r.tag && !host.querySelector('.category-link'))) return;
+
+    const s = build(r);
+    state = s;
+    // Landing page keeps the category index on top; category pages put the list first.
+    if (r.tag) host.prepend(s.el);
+    else host.append(s.el);
+    document.documentElement.classList.add('poe2x-on');
+    render();
+
+    try {
+      s.posts = await fetchPosts(r.tag);
+      s.loading = false;
+      const title = r.tag && s.posts.flatMap((p) => p.tags).find((t) => t.id === r.tag)?.title;
+      if (title) s.heading.textContent = title;
+      render();
+      loadActivity(s);
+    } catch (err) {
+      console.warn('[poe2x] failed, using native layout:', err);
+      if (state === s) { failedPath = s.key; teardown(); } // fall back to the native feed
+    }
+  }
+
+  // /community, /community/<category>, /community/top|new. Returns null for pages that aren't topic lists.
+  function route() {
+    const m = location.pathname.match(/^\/community(?:\/([\w-]+))?\/?$/);
+    if (!m) return null;
+    const seg = m[1] || '';
+    if (['post', 'search', 'new-post', 'edit-post'].includes(seg)) return null;
+    if (seg === 'top' || seg === 'new') return { tag: '', sort: seg }; // the site's own sort routes
+    return { tag: seg, sort: 'activity' };
+  }
+
+  // ───────────────────────────── Compact thread view ─────────────────────────────
+  // A class on <html> (styled in styles.css) plus a floating toggle button.
+  function syncThread() {
+    const inThread = /^\/community\/post\/\d+\/?$/.test(location.pathname);
+    const on = inThread && prefs.threadCompact !== false;
+    document.documentElement.classList.toggle('poe2x-tc', on);
+
+    let btn = document.getElementById('poe2x-tc-toggle');
+    if (!inThread) { btn?.remove(); return; }
+    if (!btn) {
+      btn = Object.assign(document.createElement('button'), { id: 'poe2x-tc-toggle', type: 'button', className: 'poe2x-tc-toggle' });
+      btn.addEventListener('click', () => { savePref('threadCompact', prefs.threadCompact === false); syncThread(); });
+      document.body.append(btn);
+    }
+    btn.classList.toggle('on', on);
+    btn.textContent = on ? 'Compact view: on' : 'Compact view: off';
+  }
+
+  // ───────────────────────────── Router ─────────────────────────────
+  // The site is a SPA, so poll the URL and (re)mount whichever view the current page needs.
+  function tick() {
+    syncThread();
+    const r = route();
+    if (!r) { teardown(); return; }
+    if (location.pathname === failedPath) return;
+    if (state && state.key === location.pathname && state.el.isConnected) return;
+    teardown();
+    mount(r);
+  }
+
+  setInterval(tick, TICK_MS);
+  tick();
+})();

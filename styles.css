@@ -1,0 +1,216 @@
+/* ───────────── Theme tokens (shared by every forum page) ───────────── */
+:root {
+  --gold: #c8a96a;
+  --gold-hi: #dcc283;
+  --gold-dim: #8a7647;
+  --ink: #1a1508;                      /* text on gold */
+  --title: #f0e6cc;
+  --text: #d9d2c3;
+  --muted: #8b8678;
+  --good: #8fc27a;
+  --bad: #c97a6e;
+  --bg: rgba(14, 17, 21, 0.86);
+  --line: rgba(200, 169, 106, 0.18);
+  --hover: rgba(200, 169, 106, 0.09);
+  --field: rgba(0, 0, 0, 0.35);
+}
+
+/* ───────────── Forum-wide theme: same gold-on-dark look on every forum page ───────────── */
+.poe2-community { max-width: 1100px; margin-left: auto !important; margin-right: auto !important; color: var(--text); }
+
+/* Panels (new/edit post form, thread, error boxes) */
+.poe2-community .poe2-section,
+.poe2-community .post {
+  background: var(--bg) !important; border: 1px solid var(--line) !important; border-radius: 4px; box-shadow: none !important;
+}
+.poe2-community .poe2-section__title {
+  color: #e8d9b0 !important; font-weight: normal; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.poe2-community .post-header { background: none !important; border-bottom: 2px solid var(--gold-dim); }
+.poe2-community .post-header__title { color: var(--title); }
+.poe2-community .discussion-post, .poe2-community .comment { background: none !important; }
+.poe2-community .comment, .poe2-community .comment-thread { border-color: var(--line) !important; }
+.poe2-community .contribution-header__author { color: var(--gold); }
+
+/* Tags */
+.poe2-community .tag {
+  padding: 0 0.5rem; background: none !important; color: var(--gold) !important;
+  border: 1px solid var(--gold-dim) !important; border-radius: 2px; text-transform: uppercase; letter-spacing: 0.04em;
+}
+
+/* Form controls */
+.poe2-community input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.poe2-community textarea,
+.poe2-community .poe-select,
+.poe2-community [contenteditable="true"] {
+  background: var(--field) !important; color: var(--text) !important;
+  border: 1px solid var(--line) !important; border-radius: 3px;
+}
+.poe2-community input:focus, .poe2-community textarea:focus, .poe2-community [contenteditable="true"]:focus {
+  outline: none; border-color: var(--gold) !important;
+}
+.poe2-community button[type="submit"] {
+  background: var(--gold) !important; color: var(--ink) !important; border: 0 !important; border-radius: 3px;
+  padding: 0.5rem 1.4rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; cursor: pointer;
+}
+.poe2-community button[type="submit"]:hover { background: var(--gold-hi) !important; }
+
+/* ───────────── Topic list: hide the native feed while ours is active ───────────── */
+.poe2x-on .feed.home__content,
+.poe2x-on .category-overview,
+.poe2x-on .feed__display-select,
+.poe2x-on #community-nav .forum-navigation__link:not(:first-child) {
+  display: none !important;
+}
+.poe2x-on .poe2-community .home { display: block; }
+
+#poe2x-root { max-width: 1100px; margin: 0 auto 2rem; color: var(--text); font-size: 15px; }
+.poe2x-title-h {
+  margin: 1.5rem 0 0.75rem; text-align: center; font-weight: normal;
+  font-size: 2rem; letter-spacing: 0.08em; text-transform: uppercase; color: #e8d9b0; text-shadow: 0 2px 8px #000;
+}
+
+/* Category index (landing page) */
+.poe2x-cats { background: var(--bg); border: 1px solid var(--line); border-radius: 4px; margin-bottom: 1rem; }
+.poe2x-cats:empty { display: none; }
+.poe2x-cat {
+  display: grid; grid-template-columns: 2rem 1fr 4.5rem 14rem; align-items: center; gap: 0.75rem;
+  padding: 0.4rem 0.9rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line);
+}
+.poe2x-cat:last-child { border-bottom: 0; }
+.poe2x-cat:hover { background: var(--hover); }
+.poe2x-cat img { width: 1.75rem; height: 1.75rem; object-fit: contain; }
+.poe2x-cat b { display: block; font-weight: normal; color: var(--title); }
+.poe2x-cat:hover b { color: var(--gold); }
+.poe2x-cat small { display: block; font-size: 0.75em; color: var(--muted); }
+.poe2x-cat-count { text-align: center; }
+.poe2x-cat-count small { text-transform: uppercase; letter-spacing: 0.06em; }
+.poe2x-cat-last { min-width: 0; font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Toolbar: sort tabs, new-thread button, count, filter box */
+.poe2x-bar {
+  display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 0.5rem 0.75rem;
+  background: var(--bg); border: 1px solid var(--line); border-bottom: 2px solid var(--gold-dim); border-radius: 4px 4px 0 0;
+}
+.poe2x-tabs { display: flex; gap: 0.25rem; }
+.poe2x-tabs button {
+  background: none; border: 0; cursor: pointer; padding: 0.45rem 0.9rem; color: var(--muted);
+  font: inherit; letter-spacing: 0.03em; border-radius: 3px;
+}
+.poe2x-tabs button:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
+.poe2x-tabs button.active { color: var(--ink); background: var(--gold); font-weight: 600; }
+.poe2x-newthread {
+  margin-left: auto; padding: 0.4rem 0.9rem; font-weight: 600; letter-spacing: 0.03em; text-decoration: none;
+  color: var(--ink); background: var(--gold); border-radius: 3px;
+}
+.poe2x-newthread:hover { background: var(--gold-hi); }
+.poe2x-count { color: var(--muted); font-size: 0.85em; }
+.poe2x-search {
+  width: 14rem; padding: 0.4rem 0.7rem; color: var(--text); font: inherit;
+  background: var(--field); border: 1px solid var(--line); border-radius: 3px;
+}
+.poe2x-search:focus { outline: none; border-color: var(--gold); }
+
+/* Options row: whose posts, time range, unread/bookmarks, density */
+.poe2x-opts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; padding: 0.4rem 0.75rem;
+  background: var(--bg); border: 1px solid var(--line); border-top: 0;
+}
+.poe2x-opts button, .poe2x-opts select {
+  cursor: pointer; padding: 0.2rem 0.65rem; font: inherit; font-size: 0.8em; color: var(--muted);
+  background: var(--field); border: 1px solid var(--line); border-radius: 3px;
+}
+.poe2x-opts button:hover { color: var(--text); }
+.poe2x-opts button.active { color: var(--ink); background: var(--gold); border-color: var(--gold); }
+.poe2x-opts [data-toggle="density"] { margin-left: auto; }
+/* The native dropdown list is white-on-white without this */
+.poe2x-opts select { color-scheme: dark; color: var(--text); }
+.poe2x-opts select option { background: #14171c; color: #e8dfc8; }
+
+/* Topic rows */
+.poe2x-list { background: var(--bg); border: 1px solid var(--line); border-top: 0; }
+.poe2x-row {
+  display: grid; grid-template-columns: 4rem 1fr 5rem 7rem; align-items: center; gap: 0.75rem;
+  padding: 0.65rem 0.9rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line);
+}
+.poe2x-row:last-child { border-bottom: 0; }
+.poe2x-row:nth-child(even) { background: rgba(255, 255, 255, 0.025); }
+.poe2x-row.is-pinned { background: rgba(200, 169, 106, 0.07); }
+.poe2x-row:hover { background: var(--hover); }
+.poe2x-row small { display: block; font-size: 0.7em; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+.poe2x-votes, .poe2x-replies, .poe2x-when { text-align: center; font-size: 1.05em; line-height: 1.2; }
+.poe2x-votes.pos { color: var(--good); }
+.poe2x-votes.neg { color: var(--bad); }
+.poe2x-when { color: var(--muted); font-size: 0.9em; }
+
+.poe2x-main { min-width: 0; display: flex; flex-direction: column; gap: 0.15rem; }
+.poe2x-title { color: #b9b19c; font-size: 1.1em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* read */
+.poe2x-row.unread .poe2x-title { font-weight: 700; color: #fff; }
+.poe2x-row.updated .poe2x-title { font-weight: 700; color: var(--title); }
+.poe2x-row.updated .poe2x-replies { color: var(--good); }
+.poe2x-row:hover .poe2x-title { color: var(--gold); }
+.poe2x-excerpt { color: var(--muted); font-size: 0.85em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poe2x-meta { display: flex; align-items: center; gap: 0.5rem; font-size: 0.8em; color: var(--muted); }
+.poe2x-author.staff { color: var(--gold); }
+.poe2x-avatar { width: 1.1rem; height: 1.1rem; border-radius: 50%; object-fit: cover; }
+.poe2x-tag {
+  padding: 0 0.45rem; border: 1px solid var(--gold-dim); border-radius: 2px;
+  color: var(--gold); text-transform: uppercase; font-size: 0.85em; letter-spacing: 0.04em;
+}
+.poe2x-title i {
+  font-style: normal; font-size: 0.65em; font-weight: 700; letter-spacing: 0.08em;
+  padding: 0.1rem 0.4rem; margin-right: 0.5rem; border-radius: 2px; vertical-align: middle;
+}
+.poe2x-pin { background: var(--gold-dim); color: #fff; }
+.poe2x-new { background: #3f7d4a; color: #fff; }
+.poe2x-star { background: none; border: 0; cursor: pointer; color: var(--gold-dim); font-size: 1em; padding: 0 0.35rem 0 0; vertical-align: middle; }
+.poe2x-star.on, .poe2x-star:hover { color: var(--gold); }
+
+.poe2x-empty { padding: 2rem; text-align: center; color: var(--muted); }
+.poe2x-more {
+  display: block; width: 100%; padding: 0.7rem; cursor: pointer; color: var(--gold); font: inherit;
+  background: var(--bg); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 4px 4px;
+}
+.poe2x-more:hover { background: rgba(200, 169, 106, 0.12); }
+.poe2x-more[hidden] { display: none; }
+
+/* Compact density */
+#poe2x-root.compact .poe2x-excerpt, #poe2x-root.compact .poe2x-avatar { display: none; }
+#poe2x-root.compact .poe2x-row { padding: 0.3rem 0.9rem; }
+#poe2x-root.compact .poe2x-meta { display: inline-flex; margin-left: 0.5rem; }
+
+@media (max-width: 700px) {
+  .poe2x-cat { grid-template-columns: 2rem 1fr 3.5rem; }
+  .poe2x-cat-last { display: none; }
+  .poe2x-row { grid-template-columns: 3rem 1fr 3.5rem; }
+  .poe2x-when { display: none; }
+  .poe2x-search { width: 100%; }
+}
+
+/* ───────────── Compact thread view (/community/post/<id>) ───────────── */
+.poe2x-tc .post-header { padding: 0.4rem 0.75rem !important; min-height: 0 !important; }
+.poe2x-tc .post-header__title { font-size: 1.25rem !important; margin: 0 !important; }
+.poe2x-tc .discussion-post { padding: 0.5rem 0.75rem !important; gap: 0.6rem !important; }
+.poe2x-tc .discussion-post__tags { margin: 0.25rem 0 0 auto !important; }
+.poe2x-tc .avatar, .poe2x-tc .avatar__image { width: 1.7rem !important; height: 1.7rem !important; min-width: 0 !important; }
+.poe2x-tc .discussion-post .avatar, .poe2x-tc .discussion-post .avatar__image { width: 2.4rem !important; height: 2.4rem !important; }
+.poe2x-tc .contribution-header { margin: 0 !important; font-size: 0.85rem !important; line-height: 1.2 !important; }
+.poe2x-tc .user-content { font-size: 0.9rem !important; line-height: 1.35 !important; }
+.poe2x-tc .user-content p { margin: 0.2em 0 !important; }
+.poe2x-tc .user-content img { max-height: 12rem !important; width: auto !important; max-width: 100% !important; }
+.poe2x-tc .post__form { margin: 0.25rem 0 !important; }
+.poe2x-tc .comment-list__sort { margin: 0.25rem 0.75rem !important; padding: 0 !important; }
+.poe2x-tc .comment { margin-top: 0.15rem !important; padding-top: 0.2rem !important; padding-bottom: 0.1rem !important; }
+.poe2x-tc .comment__actions { margin: 0 !important; min-height: 0 !important; }
+.poe2x-tc .comment-thread { margin-top: 0.1rem !important; }
+.poe2x-tc .interaction-controls { margin: 0 !important; padding: 0 !important; }
+
+/* ───────────── Floating UI: thread toggle ───────────── */
+.poe2x-tc-toggle {
+  position: fixed; right: 1rem; bottom: 1rem; z-index: 9999; cursor: pointer;
+  padding: 0.4rem 0.9rem; font: 0.85rem FontinRegular, Verdana, sans-serif; letter-spacing: 0.03em;
+  color: var(--gold); background: rgba(14, 17, 21, 0.92); border: 1px solid var(--gold-dim); border-radius: 999px;
+}
+.poe2x-tc-toggle:hover { background: rgba(200, 169, 106, 0.18); }
+.poe2x-tc-toggle.on { color: var(--ink); background: var(--gold); }

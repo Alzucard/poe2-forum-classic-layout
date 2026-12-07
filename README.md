@@ -30,6 +30,10 @@ coherent look across the whole forum.
 
 ![Compact density](docs/topic-list-compact.jpg)
 
+*Compact density (above), and the Bug Reports filter with the Monospace font setting (below).*
+
+![Bug Reports filter and font setting](docs/bug-reports-font.jpg)
+
 ## Install
 
 **From a release (recommended):**

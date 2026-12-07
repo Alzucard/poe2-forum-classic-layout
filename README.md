@@ -29,7 +29,7 @@ coherent look across the whole forum.
 
 **From a release (recommended):**
 
-1. Download `poe2-forum-classic-layout-1.0.2.zip` from the
+1. Download `poe2-forum-classic-layout-1.0.3.zip` from the
    [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it.
 2. Open `chrome://extensions` and turn on **Developer mode**.
 3. Click **Load unpacked** and select the unzipped folder.

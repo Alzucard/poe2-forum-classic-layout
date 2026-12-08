@@ -27,7 +27,6 @@
     verdana: ['Verdana', 'Verdana, Geneva, sans-serif'],
     mono: ['Monospace', 'Consolas, "Courier New", monospace'],
   };
-  const WHO = { all: 'All posts', mine: 'My posts', replied: 'Posts I replied to', both: 'Mine + replied' };
 
   // ───────────────────── Persistent state (localStorage) ─────────────────────
   const store = {
@@ -235,39 +234,49 @@
   const ICON = {
     star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>',
     bug: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5a2.5 2.5 0 015 0v5a2.5 2.5 0 01-5 0zM8 7.5v6M3 8h2.5M10.5 8H13M3.5 4.5L5.5 6M12.5 4.5L10.5 6M3.5 12L5.5 10.5M12.5 12L10.5 10.5"/></svg>',
+    up: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 8.5v-7M2 4.5l3-3 3 3"/></svg>',
   };
 
-  // Compact category index (landing page only), built from the site's own category cards.
+  // Category list in the side panel. The landing page has the site's own category cards;
+  // other list pages use the copy remembered from the last landing-page visit.
+  function siteCats() {
+    const links = [...document.querySelectorAll('.category-overview a.category-link')];
+    if (!links.length) return store.get('cats', []);
+    const cats = links.map((a) => ({
+      href: a.getAttribute('href'),
+      title: a.querySelector('.category-link__title')?.textContent || a.getAttribute('href').split('/')[2],
+      description: a.querySelector('.category-link__description')?.textContent || '',
+    }));
+    store.set('cats', cats);
+    return cats;
+  }
+
   function renderCats(s) {
-    const html = [...document.querySelectorAll('.category-overview a.category-link')]
-      .map((a) => {
-        const href = a.getAttribute('href');
-        const id = href.split('/')[2];
+    const lastOf = (list) => list.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
+    const lastText = (p) => (p ? ` · Latest: ${p.title}, ${ago(p.activity)}` : '');
+    const html = s.catList
+      .map((c) => {
+        const id = c.href.split('/')[2];
         const inCat = s.posts.filter((p) => p.tags.some((t) => t.id === id));
         const info = s.catInfo[id];
         const newest = info?.newest && !inCat.some((p) => p.id === info.newest.id) ? [info.newest] : [];
-        const last = [...inCat, ...newest].reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
-        const count = info ? info.total : inCat.length;
-        const icon = a.querySelector('img')?.src;
-        const title = a.querySelector('.category-link__title')?.textContent || id;
-        const description = a.querySelector('.category-link__description')?.textContent || '';
-        return `<a class="poe2x-cat" href="${esc(href)}">
-          ${icon ? `<img src="${esc(icon)}" alt="">` : '<span></span>'}
-          <span class="poe2x-cat-name"><b>${esc(title)}</b><small>${esc(description)}</small></span>
-          <span class="poe2x-cat-count">${count} topic${count === 1 ? '' : 's'}</span>
-          <span class="poe2x-cat-last">${last ? `${esc(last.title)}<small>${ago(last.activity)}</small>` : '<small>no topics</small>'}</span>
+        const last = lastOf([...inCat, ...newest]);
+        // A category page only loads its own topics; other categories' counts are unknown there.
+        const count = info ? info.total : !s.tag || id === s.tag ? inCat.length : '';
+        return `<a class="poe2x-cat${id === s.tag ? ' active' : ''}" href="${esc(c.href)}" title="${esc(c.description + lastText(last))}">
+          <span class="poe2x-cat-name">${esc(c.title)}</span><span class="poe2x-cat-count">${count}</span>
         </a>`;
       })
       .join('');
     const bugPosts = s.posts.filter(isBug);
-    const lastBug = bugPosts.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
-    const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" href="#">
-          <span class="poe2x-cat-glyph">${ICON.bug}</span>
-          <span class="poe2x-cat-name"><b>Bug Reports</b><small>Topics titled [Bug] or labeled as a bug (added by this extension)</small></span>
-          <span class="poe2x-cat-count">${bugPosts.length} topic${bugPosts.length === 1 ? '' : 's'}</span>
-          <span class="poe2x-cat-last">${lastBug ? `${esc(lastBug.title)}<small>${ago(lastBug.activity)}</small>` : '<small>no topics</small>'}</span>
+    const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" href="/community">
+          <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.posts.length}</span>
         </a>`;
-    const all = html + bugRow;
+    const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#"
+          title="Topics titled [Bug] or labeled as a bug (added by this extension)${esc(lastText(lastOf(bugPosts)))}">
+          <span class="poe2x-cat-name"><span class="poe2x-cat-glyph">${ICON.bug}</span>Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
+        </a>`;
+    const all = allRow + html + bugRow;
     if (s.cats.innerHTML !== all) s.cats.innerHTML = all;
   }
 
@@ -303,18 +312,20 @@
       <span class="poe2x-main">
         <span class="poe2x-title">${badges}${esc(p.title)}<button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
         <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
-        <span class="poe2x-meta">${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
+        <span class="poe2x-meta"><span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}" title="Votes">${ICON.up}${p.votes}</span>${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
       </span>
-      <span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}">${p.votes}</span>
-      <span class="poe2x-replies">${p.comments}${read === 'updated' ? `<span class="poe2x-delta">+${p.comments - seen[p.id]}</span>` : ''}</span>
-      <span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}${p.activity > p.created ? ' (last reply)' : ' (posted)'}">${ago(p.activity)}</span>
+      <span class="poe2x-act">
+        <span class="poe2x-replies">${p.comments ? `${p.comments} repl${p.comments === 1 ? 'y' : 'ies'}` : 'No replies'}${read === 'updated' ? `<span class="poe2x-delta">+${p.comments - seen[p.id]}</span>` : ''}</span>
+        <span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}">${p.activity > p.created ? 'last reply' : 'posted'} ${ago(p.activity)}</span>
+      </span>
     </a>`;
   }
 
   function render() {
     if (!state || !state.el.isConnected) return;
     const s = state;
-    if (!s.tag) renderCats(s);
+    renderCats(s);
+    s.who = s.mine && s.replied ? 'both' : s.mine ? 'mine' : s.replied ? 'replied' : 'all';
 
     const rows = visiblePosts(s);
     const now = Date.now();
@@ -331,43 +342,59 @@
     s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${scanning ? ' (scanning replies…)' : ''}`;
 
     s.el.classList.toggle('compact', prefs.density === 'compact');
-    s.el.querySelector('[data-toggle="unread"]').classList.toggle('active', s.unreadOnly);
-    s.el.querySelector('[data-toggle="starred"]').classList.toggle('active', s.starredOnly);
-    s.el.querySelector('[data-toggle="bugs"]').classList.toggle('active', s.bugsOnly);
+    const unread = s.posts.filter(readState).length;
+    const starred = s.posts.filter((p) => stars.has(p.id)).length;
+    const n = (sel, v, hot) => { const e = s.el.querySelector(sel); e.textContent = v || ''; e.classList.toggle('hot', !!hot && v > 0); };
+    n('[data-toggle="unread"] .poe2x-n', unread, true);
+    n('[data-toggle="starred"] .poe2x-n', starred);
+    for (const [key, on] of [['unread', s.unreadOnly], ['starred', s.starredOnly], ['mine', s.mine], ['replied', s.replied]]) {
+      s.el.querySelector(`[data-toggle="${key}"]`).classList.toggle('active', on);
+    }
     s.el.querySelector('[data-toggle="density"]').textContent = prefs.density === 'compact' ? 'Comfortable' : 'Compact';
     s.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sort === s.sort));
   }
 
   const listHtml = (r) => `
-      <div class="poe2x-cats"></div>
-      <h2 class="poe2x-title-h">${esc(r.tag ? r.tag.replace(/-/g, ' ') : 'Latest topics')}</h2>
-      <div class="poe2x-bar">
-        <div class="poe2x-tabs">${Object.entries(SORTS).map(([k, v]) => `<button type="button" data-sort="${k}">${v.label}</button>`).join('')}</div>
-        <span class="poe2x-actions">
-          <a class="poe2x-newbug" href="/community/new-post">+ Bug report</a>
-          <a class="poe2x-newthread" href="/community/new-post">+ New thread</a>
-        </span>
-        <span class="poe2x-count"></span>
-        <input class="poe2x-search" type="search" placeholder="Filter topics…" />
-      </div>
-      <div class="poe2x-opts">
-        <select class="poe2x-who" title="Whose posts">${Object.entries(WHO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
-        <select class="poe2x-range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
-        <button type="button" data-toggle="unread">Unread only</button>
-        <button type="button" data-toggle="starred">Bookmarked</button>
-        <button type="button" data-toggle="bugs">Bug reports</button>
-        <button type="button" data-toggle="markread" class="poe2x-markread">Mark all read</button>
-        <details class="poe2x-display">
-          <summary>Display</summary>
-          <div class="poe2x-display-menu">
-            <label>Font <select class="poe2x-font">${fontOptions()}</select></label>
-            <button type="button" data-toggle="density">Compact</button>
+    <div class="poe2x-layout">
+      <aside class="poe2x-rail">
+        <a class="poe2x-newthread" href="/community/new-post">+ New thread</a>
+        <a class="poe2x-newbug" href="/community/new-post">+ Bug report</a>
+        <nav class="poe2x-nav">
+          <div class="poe2x-cats"></div>
+          <hr>
+          <div class="poe2x-views">
+            <button type="button" data-toggle="unread">Unread<span class="poe2x-n"></span></button>
+            <button type="button" data-toggle="starred">Bookmarked<span class="poe2x-n"></span></button>
+            <button type="button" data-toggle="mine">My posts</button>
+            <button type="button" data-toggle="replied">Replied to</button>
           </div>
-        </details>
+        </nav>
+      </aside>
+      <div class="poe2x-content">
+        <div class="poe2x-heading">
+          <h2 class="poe2x-title-h">${esc(r.tag ? r.tag.replace(/-/g, ' ') : 'Latest topics')}</h2>
+          <span class="poe2x-count"></span>
+        </div>
+        <div class="poe2x-bar">
+          <div class="poe2x-tabs">${Object.entries(SORTS).map(([k, v]) => `<button type="button" data-sort="${k}">${v.label}</button>`).join('')}</div>
+          <span class="poe2x-tools">
+            <select class="poe2x-range" title="Time range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
+            <input class="poe2x-search" type="search" placeholder="Filter topics…" />
+            <button type="button" data-toggle="markread" class="poe2x-markread">Mark all read</button>
+            <details class="poe2x-display">
+              <summary>Display</summary>
+              <div class="poe2x-display-menu">
+                <label>Font <select class="poe2x-font">${fontOptions()}</select></label>
+                <button type="button" data-toggle="density">Compact</button>
+              </div>
+            </details>
+          </span>
+        </div>
+        <div class="poe2x-head"><span></span><span>Topic</span><span>Activity</span></div>
+        <div class="poe2x-list"></div>
+        <button type="button" class="poe2x-more" hidden></button>
       </div>
-      <div class="poe2x-head"><span></span><span>Topic</span><span>Votes</span><span>Replies</span><span>Activity</span></div>
-      <div class="poe2x-list"></div>
-      <button type="button" class="poe2x-more" hidden></button>`;
+    </div>`;
 
   function bindControls(s) {
     const { el } = s;
@@ -383,31 +410,22 @@
     el.addEventListener('click', (e) => { if (!display.contains(e.target)) display.open = false; });
     el.querySelector('.poe2x-range').addEventListener('change', (e) => { savePref('range', e.target.value); update(); });
 
-    const who = el.querySelector('.poe2x-who');
-    who.addEventListener('change', () => {
-      if (who.value !== 'all' && !myName() && !askName()) who.value = 'all';
-      s.who = who.value;
-      update();
-    });
-
-    el.querySelector('.poe2x-opts').addEventListener('click', (e) => {
-      const toggle = e.target.closest('[data-toggle]')?.dataset.toggle;
+    // Side-panel views, the virtual "Bug Reports" category and toolbar actions filter in place, never navigate.
+    el.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-toggle]');
+      if (!btn || !el.contains(btn)) return;
+      const toggle = btn.dataset.toggle;
       if (toggle === 'unread') s.unreadOnly = !s.unreadOnly;
       else if (toggle === 'starred') s.starredOnly = !s.starredOnly;
-      else if (toggle === 'bugs') s.bugsOnly = !s.bugsOnly;
+      else if (toggle === 'bugs') { e.preventDefault(); s.bugsOnly = !s.bugsOnly; }
+      else if (toggle === 'mine' || toggle === 'replied') {
+        if (!s[toggle] && !myName() && !askName()) return;
+        s[toggle] = !s[toggle];
+      }
       else if (toggle === 'density') savePref('density', prefs.density === 'compact' ? 'comfy' : 'compact');
       else if (toggle === 'markread') markSeen(s.posts.map((p) => [p.id, p.comments]));
       else return;
       update();
-    });
-
-    // The virtual "Bug Reports" category row filters the list below it instead of navigating.
-    s.cats.addEventListener('click', (e) => {
-      if (!e.target.closest('[data-cat="bugs"]')) return;
-      e.preventDefault();
-      s.bugsOnly = !s.bugsOnly;
-      update();
-      s.list.scrollIntoView({ block: 'start' });
     });
 
     // "+ Bug report" opens the normal new-post form; remember the intent so the form gets "[Bug] ".
@@ -432,9 +450,8 @@
     };
     s.list.addEventListener('click', (e) => {
       if (!e.target.closest('[data-clear]')) return;
-      Object.assign(s, { query: '', who: 'all', unreadOnly: false, starredOnly: false, bugsOnly: false });
+      Object.assign(s, { query: '', mine: false, replied: false, unreadOnly: false, starredOnly: false, bugsOnly: false });
       el.querySelector('.poe2x-search').value = '';
-      el.querySelector('.poe2x-who').value = 'all';
       savePref('range', 'all');
       el.querySelector('.poe2x-range').value = 'all';
       update();
@@ -454,8 +471,11 @@
       sort: r.sort,
       posts: [],
       catInfo: {}, // category id -> { total, newest }, landing page only
+      catList: siteCats(),
       query: '',
-      who: 'all',
+      who: 'all',   // derived from mine/replied in render()
+      mine: false,
+      replied: false,
       unreadOnly: false,
       starredOnly: false,
       bugsOnly: false,

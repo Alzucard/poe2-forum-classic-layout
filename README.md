@@ -5,26 +5,27 @@
 [![Downloads](https://img.shields.io/github/downloads/Alzucard/poe2-forum-classic-layout/total)](https://github.com/Alzucard/poe2-forum-classic-layout/releases)
 
 A Chrome extension that turns the [Path of Exile 2 forum](https://pathofexile2.com/community) into a
-compact, classic-style forum: a sortable topic list, a category index, filters, and a quieter, more
+compact, classic-style forum: a sortable topic list, a side panel with categories and views, and a quieter, more
 coherent look across the whole forum.
 
 > Unofficial. Not affiliated with or endorsed by Grinding Gear Games. See [Disclaimer](#disclaimer).
 
-![Topic list with category index](docs/topic-list.jpg)
+![Topic list with the side panel](docs/topic-list.jpg)
 
 *Screenshots use mock data, not real forum posts.*
 
 ## Features
 
 - **Topic list** with tabs: Latest activity, New, Top, Most replies. Pinned topics stay on top.
-- **Category index** on the forum home: one row per category with topic count and latest topic.
-- **Filters:** text filter, time range (24h / week / month), unread only, bookmarked only, and
-  *My posts* / *Posts I replied to* / *Mine + replied*.
+- **Side panel** with *+ New thread*, the forum's categories with topic counts (hover for the latest
+  topic), and views: *Unread*, *Bookmarked*, *My posts* and *Replied to* (combine them as you like).
+- **Filters:** text filter and time range (24h / week / month) above the list.
+- **Topic rows** show votes next to the author, and replies with the time of the last reply on the right.
 - **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*. Unread topics
   get a dot; the bookmark and bug buttons appear when you hover over a topic.
 - **Font setting** (system fonts) for the forum content, on the list and on thread pages.
 - **Compact mode** for the list (font and density live in the *Display* menu), and a **compact thread view** with a floating on/off toggle.
-- **+ New thread** button that opens the forum's own new-post page.
+- **+ New thread** opens the forum's own new-post page.
 - **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a bug label button on every
   topic, and a **+ Bug report** button that starts a new post with `[Bug] ` in the title. Bug topics are
   recognised by a `[Bug]` / `[Bug Report]` title prefix. Bug Reports exists only in browsers running

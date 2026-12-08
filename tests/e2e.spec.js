@@ -202,7 +202,7 @@ test.describe('extension', () => {
       const id = href.split('/')[2];
       const { json } = await getJson(page, `/internal-api/community/posts?limit=1&offset=0&sort=new&tags[]=${id}`);
       const total = json.meta.pagination.total;
-      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`)).toHaveText(`${total} topic${total === 1 ? '' : 's'}`);
+      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`)).toHaveText(String(total));
     }
   });
 });
@@ -257,8 +257,8 @@ test.describe('extension with a mocked forum API', () => {
   test('replies on later comment pages count for "Posts I replied to" and last activity', async ({ page }) => {
     await mockForum(page, { 'poe2x:prefs': { me: 'Tester#1234' } });
     await openList(page, '/community/discussion');
-    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('2m ago');
-    await page.locator('.poe2x-who').selectOption('replied');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    await page.locator('[data-toggle="replied"]').click();
     await expect(row(page, 1)).toBeVisible();
     await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
   });
@@ -266,8 +266,8 @@ test.describe('extension with a mocked forum API', () => {
   test('category index uses real totals and the newest topic', async ({ page }) => {
     await mockForum(page);
     await openList(page, '/community');
-    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12 topics');
-    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-last')).toContainText('Fresh topic without replies');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"]')).toHaveAttribute('title', /Latest: Fresh topic without replies/);
   });
 
   test('bookmarks: toggle, filter and remember', async ({ page }) => {

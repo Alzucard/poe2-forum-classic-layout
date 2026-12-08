@@ -5,7 +5,7 @@
 [![Downloads](https://img.shields.io/github/downloads/Alzucard/poe2-forum-classic-layout/total)](https://github.com/Alzucard/poe2-forum-classic-layout/releases)
 
 A Chrome extension that turns the [Path of Exile 2 forum](https://pathofexile2.com/community) into a
-compact, classic-style forum: a sortable topic list, a category index, filters, and a darker, more
+compact, classic-style forum: a sortable topic list, a category index, filters, and a quieter, more
 coherent look across the whole forum.
 
 > Unofficial. Not affiliated with or endorsed by Grinding Gear Games. See [Disclaimer](#disclaimer).
@@ -20,11 +20,12 @@ coherent look across the whole forum.
 - **Category index** on the forum home: one row per category with topic count and latest topic.
 - **Filters:** text filter, time range (24h / week / month), unread only, bookmarked only, and
   *My posts* / *Posts I replied to* / *Mine + replied*.
-- **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*.
+- **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*. Unread topics
+  get a dot; the bookmark and bug buttons appear when you hover over a topic.
 - **Font setting** (system fonts) for the forum content, on the list and on thread pages.
-- **Compact mode** for the list, and a **compact thread view** with a floating on/off toggle.
+- **Compact mode** for the list (font and density live in the *Display* menu), and a **compact thread view** with a floating on/off toggle.
 - **+ New thread** button that opens the forum's own new-post page.
-- **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a 🐞 label button on every
+- **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a bug label button on every
   topic, and a **+ Bug report** button that starts a new post with `[Bug] ` in the title. Bug topics are
   recognised by a `[Bug]` / `[Bug Report]` title prefix. Bug Reports exists only in browsers running
   this extension; posts themselves are filed under the forum's real *Feedback* tag.

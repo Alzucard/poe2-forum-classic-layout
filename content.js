@@ -202,6 +202,11 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     renderTimer = setTimeout(render, 150);
   }
 
+  const ICON = {
+    star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>',
+    bug: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5a2.5 2.5 0 015 0v5a2.5 2.5 0 01-5 0zM8 7.5v6M3 8h2.5M10.5 8H13M3.5 4.5L5.5 6M12.5 4.5L10.5 6M3.5 12L5.5 10.5M12.5 12L10.5 10.5"/></svg>',
+  };
+
   // Compact category index (landing page only), built from the site's own category cards.
   function renderCats(s) {
     const html = [...document.querySelectorAll('.category-overview a.category-link')]
@@ -216,7 +221,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
         return `<a class="poe2x-cat" href="${esc(href)}">
           ${icon ? `<img src="${esc(icon)}" alt="">` : '<span></span>'}
           <span class="poe2x-cat-name"><b>${esc(title)}</b><small>${esc(description)}</small></span>
-          <span class="poe2x-cat-count">${inCat.length}<small>topics</small></span>
+          <span class="poe2x-cat-count">${inCat.length} topic${inCat.length === 1 ? '' : 's'}</span>
           <span class="poe2x-cat-last">${last ? `${esc(last.title)}<small>${ago(last.activity)}</small>` : '<small>no topics</small>'}</span>
         </a>`;
       })
@@ -224,9 +229,9 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     const bugPosts = s.posts.filter(isBug);
     const lastBug = bugPosts.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
     const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" href="#">
-          <span class="poe2x-cat-glyph">🐞</span>
+          <span class="poe2x-cat-glyph">${ICON.bug}</span>
           <span class="poe2x-cat-name"><b>Bug Reports</b><small>Topics titled [Bug] or labeled as a bug (added by this extension)</small></span>
-          <span class="poe2x-cat-count">${bugPosts.length}<small>topics</small></span>
+          <span class="poe2x-cat-count">${bugPosts.length} topic${bugPosts.length === 1 ? '' : 's'}</span>
           <span class="poe2x-cat-last">${lastBug ? `${esc(lastBug.title)}<small>${ago(lastBug.activity)}</small>` : '<small>no topics</small>'}</span>
         </a>`;
     const all = html + bugRow;
@@ -255,20 +260,21 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     const read = readState(p);
     const starred = stars.has(p.id);
     const badges =
-      (p.pinned ? '<i class="poe2x-pin">PINNED</i>' : '') +
-      (isBug(p) ? '<i class="poe2x-bugtag">BUG</i>' : '') +
-      (now - p.created < FRESH_MS ? '<i class="poe2x-new">NEW</i>' : '');
+      (p.pinned ? '<i class="poe2x-pin">Pinned</i>' : '') +
+      (isBug(p) && !BUG_TITLE.test(p.title) ? '<i class="poe2x-bugtag">Bug</i>' : '') + // titles already saying [Bug] need no label
+      (now - p.created < FRESH_MS ? '<i class="poe2x-new">New</i>' : '');
     const tags = p.tags.map((t) => `<span class="poe2x-tag">${esc(t.title)}</span>`).join('');
     const avatar = p.avatar ? `<img class="poe2x-avatar" src="${esc(p.avatar)}" alt="">` : '';
     return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="/community/post/${p.id}">
-      <span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}">${p.votes}<small>votes</small></span>
+      <span class="poe2x-dot" title="${read ? (read === 'updated' ? 'New replies' : 'Unread') : ''}"></span>
       <span class="poe2x-main">
-        <span class="poe2x-title"><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${starred ? '★' : '☆'}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">🐞</button>${badges}${esc(p.title)}</span>
+        <span class="poe2x-title">${badges}${esc(p.title)}<button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
         <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
         <span class="poe2x-meta">${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
       </span>
-      <span class="poe2x-replies">${p.comments}<small>${read === 'updated' ? `+${p.comments - seen[p.id]} new` : 'replies'}</small></span>
-      <span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}">${ago(p.activity)}<small>${p.activity > p.created ? 'last reply' : 'posted'}</small></span>
+      <span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}">${p.votes}</span>
+      <span class="poe2x-replies">${p.comments}${read === 'updated' ? `<span class="poe2x-delta">+${p.comments - seen[p.id]}</span>` : ''}</span>
+      <span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}${p.activity > p.created ? ' (last reply)' : ' (posted)'}">${ago(p.activity)}</span>
     </a>`;
   }
 
@@ -281,7 +287,9 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     const now = Date.now();
     s.list.innerHTML =
       rows.slice(0, s.shown).map((p) => rowHtml(p, now)).join('') ||
-      `<div class="poe2x-empty">${s.loading ? 'Loading…' : 'No posts found.'}</div>`;
+      (s.loading
+        ? '<span class="poe2x-skel"></span><span class="poe2x-skel"></span><span class="poe2x-skel"></span>'
+        : `<div class="poe2x-empty"><b>No topics match</b>${s.posts.length ? 'Try loosening a filter.<br><button type="button" data-clear>Clear filters</button>' : 'Nothing here yet.'}</div>`);
 
     const left = rows.length - s.shown;
     s.more.hidden = left <= 0;
@@ -312,13 +320,19 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
       <div class="poe2x-opts">
         <select class="poe2x-who" title="Whose posts">${Object.entries(WHO).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
         <select class="poe2x-range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
-        <select class="poe2x-font" title="Font">${fontOptions()}</select>
         <button type="button" data-toggle="unread">Unread only</button>
-        <button type="button" data-toggle="starred">★ Bookmarked</button>
-        <button type="button" data-toggle="bugs">🐞 Bug reports</button>
-        <button type="button" data-toggle="density">Compact</button>
-        <button type="button" data-toggle="markread">Mark all read</button>
+        <button type="button" data-toggle="starred">Bookmarked</button>
+        <button type="button" data-toggle="bugs">Bug reports</button>
+        <button type="button" data-toggle="markread" class="poe2x-markread">Mark all read</button>
+        <details class="poe2x-display">
+          <summary>Display</summary>
+          <div class="poe2x-display-menu">
+            <label>Font <select class="poe2x-font">${fontOptions()}</select></label>
+            <button type="button" data-toggle="density">Compact</button>
+          </div>
+        </details>
       </div>
+      <div class="poe2x-head"><span></span><span>Topic</span><span>Votes</span><span>Replies</span><span>Activity</span></div>
       <div class="poe2x-list"></div>
       <button type="button" class="poe2x-more" hidden></button>`;
 
@@ -332,6 +346,8 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
     });
     el.querySelector('.poe2x-search').addEventListener('input', (e) => { s.query = e.target.value; update(); });
     el.querySelector('.poe2x-font').addEventListener('change', onFontChange);
+    const display = el.querySelector('.poe2x-display');
+    el.addEventListener('click', (e) => { if (!display.contains(e.target)) display.open = false; });
     el.querySelector('.poe2x-range').addEventListener('change', (e) => { savePref('range', e.target.value); update(); });
 
     const who = el.querySelector('.poe2x-who');
@@ -381,6 +397,15 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
         markSeen([[row.dataset.id, +row.dataset.c]]);
       }
     };
+    s.list.addEventListener('click', (e) => {
+      if (!e.target.closest('[data-clear]')) return;
+      Object.assign(s, { query: '', who: 'all', unreadOnly: false, starredOnly: false, bugsOnly: false });
+      el.querySelector('.poe2x-search').value = '';
+      el.querySelector('.poe2x-who').value = 'all';
+      savePref('range', 'all');
+      el.querySelector('.poe2x-range').value = 'all';
+      update();
+    });
     s.list.addEventListener('click', onRowClick);
     s.list.addEventListener('auxclick', onRowClick);
     s.more.addEventListener('click', () => { s.shown += PAGE_STEP; render(); });

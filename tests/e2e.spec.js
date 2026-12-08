@@ -112,11 +112,13 @@ test.describe('extension', () => {
   test('font setting changes the list font and is remembered', async ({ page }) => {
     await openList(page, '/community');
     const titleFont = () => page.locator('.poe2x-row .poe2x-title').first().evaluate((el) => getComputedStyle(el).fontFamily);
+    await page.locator('.poe2x-display summary').click(); // font lives in the Display menu
     await page.locator('.poe2x-font').selectOption('mono');
     expect(await titleFont()).toContain('Consolas');
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.locator('#poe2x-root .poe2x-row').first().waitFor({ timeout: 45_000 });
     expect(await titleFont()).toContain('Consolas'); // saved across page loads
+    await page.locator('.poe2x-display summary').click(); // font lives in the Display menu
     await page.locator('.poe2x-font').selectOption('default');
     expect(await titleFont()).not.toContain('Consolas');
   });

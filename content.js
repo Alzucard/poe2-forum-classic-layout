@@ -254,6 +254,20 @@
     return cats;
   }
 
+  // Landing page never visited (no remembered list): use the categories of this list and of the newest topics.
+  async function catsFromTags(own) {
+    let recent = [];
+    try {
+      const res = await fetch(`${API}/posts?limit=${FETCH_PAGE}&offset=0&sort=new`, { credentials: 'same-origin' });
+      if (res.ok) recent = (await res.json()).data.map(toPost);
+    } catch (_) { /* this list's own categories only */ }
+    const cats = new Map();
+    for (const p of [...own, ...recent]) {
+      for (const t of p.tags) if (!cats.has(t.id)) cats.set(t.id, { href: `/community/${t.id}`, title: t.title, description: '' });
+    }
+    return [...cats.values()];
+  }
+
   function renderCats(s) {
     const lastOf = (list) => list.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
     const lastText = (p) => (p ? ` · Latest: ${p.title}, ${ago(p.activity)}` : '');
@@ -273,11 +287,12 @@
       })
       .join('');
     const bugPosts = s.posts.filter(isBug);
-    const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" href="/community">
+    const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" data-toggle="all" href="/community">
           <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.total ?? ''}</span>
         </a>`;
-    const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#"
-          title="Topics titled [Bug] or labeled as a bug (added by this extension)${esc(lastText(lastOf(bugPosts)))}">
+    // The forum can't search titles, so the count covers this list's loaded topics (what the filter shows).
+    const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#" role="button" aria-pressed="${s.bugsOnly}"
+          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the newest ${s.posts.length} topics of this list${esc(lastText(lastOf(bugPosts)))}">
           <span class="poe2x-cat-name"><span class="poe2x-cat-glyph">${ICON.bug}</span>Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
         </a>`;
     const all = allRow + html + bugRow;
@@ -302,7 +317,7 @@
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || SORTS[s.sort].cmp(a, b));
   }
 
-  function rowHtml(p, now) {
+  function rowHtml(p, now, scanned) {
     const read = readState(p);
     const starred = stars.has(p.id);
     const badges =
@@ -320,7 +335,9 @@
       </span>
       <span class="poe2x-act">
         <span class="poe2x-replies">${p.comments ? `${p.comments} repl${p.comments === 1 ? 'y' : 'ies'}` : 'No replies'}${read === 'updated' ? `<span class="poe2x-delta">+${p.comments - seen[p.id]}</span>` : ''}</span>
-        <span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}">${p.activity > p.created ? 'last reply' : 'posted'} ${ago(p.activity)}</span>
+        ${p.comments && !p.repliers && !scanned // last reply time not known yet
+          ? '<span class="poe2x-when" title="Checking replies">last reply …</span>'
+          : `<span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}">${p.activity > p.created ? 'last reply' : 'posted'} ${ago(p.activity)}</span>`}
       </span>
     </a>`;
   }
@@ -334,7 +351,7 @@
     const rows = visiblePosts(s);
     const now = Date.now();
     s.list.innerHTML =
-      rows.slice(0, s.shown).map((p) => rowHtml(p, now)).join('') ||
+      rows.slice(0, s.shown).map((p) => rowHtml(p, now, s.scanned)).join('') ||
       (s.loading
         ? '<span class="poe2x-skel"></span><span class="poe2x-skel"></span><span class="poe2x-skel"></span>'
         : `<div class="poe2x-empty"><b>No topics match</b>${s.posts.length ? 'Try loosening a filter.<br><button type="button" data-clear>Clear filters</button>' : 'Nothing here yet.'}</div>`);
@@ -352,7 +369,9 @@
     n('[data-toggle="unread"] .poe2x-n', unread, true);
     n('[data-toggle="starred"] .poe2x-n', starred);
     for (const [key, on] of [['unread', s.unreadOnly], ['starred', s.starredOnly], ['mine', s.mine], ['replied', s.replied]]) {
-      s.el.querySelector(`[data-toggle="${key}"]`).classList.toggle('active', on);
+      const b = s.el.querySelector(`[data-toggle="${key}"]`);
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on);
     }
     s.el.querySelector('[data-toggle="density"]').textContent = prefs.density === 'compact' ? 'Comfortable' : 'Compact';
     s.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sort === s.sort));
@@ -422,6 +441,11 @@
       if (toggle === 'unread') s.unreadOnly = !s.unreadOnly;
       else if (toggle === 'starred') s.starredOnly = !s.starredOnly;
       else if (toggle === 'bugs') { e.preventDefault(); s.bugsOnly = !s.bugsOnly; }
+      else if (toggle === 'all') { // already on the full list: just leave Bug Reports instead of reloading
+        if (s.tag) return;
+        e.preventDefault();
+        s.bugsOnly = false;
+      }
       else if (toggle === 'mine' || toggle === 'replied') {
         if (!s[toggle] && !myName() && !askName()) return;
         s[toggle] = !s[toggle];
@@ -526,6 +550,7 @@
       const title = r.tag && s.posts.flatMap((p) => p.tags).find((t) => t.id === r.tag)?.title;
       if (title) s.heading.textContent = title;
       render();
+      if (!s.catList.length) s.catList = await catsFromTags(s.posts);
       loadCatInfo(s, s.catList.map((c) => c.href.split('/')[2]));
       loadActivity(s);
     } catch (err) {

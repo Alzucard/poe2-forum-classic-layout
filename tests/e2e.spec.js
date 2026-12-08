@@ -280,6 +280,26 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
   });
 
+  // Regression: without a landing-page visit the side panel had no categories at all.
+  test('category page lists categories without a landing-page visit', async ({ page }) => {
+    await mockForum(page);
+    await openList(page, '/community/discussion');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
+  });
+
+  // Regression: "All topics" reloaded the landing page instead of leaving Bug Reports.
+  test('All topics leaves Bug Reports in place', async ({ page }) => {
+    await mockForum(page);
+    await openList(page, '/community');
+    await page.evaluate(() => { window.noReload = true; });
+    await page.locator('[data-toggle="bugs"]').click();
+    await expect(page.locator('[data-toggle="bugs"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#poe2x-root [data-cat="all"]').click();
+    await expect(page.locator('[data-toggle="bugs"]')).toHaveAttribute('aria-pressed', 'false');
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(3);
+    expect(await page.evaluate(() => window.noReload)).toBe(true);
+  });
+
   test('bookmarks: toggle, filter and remember', async ({ page }) => {
     await mockForum(page);
     await openList(page, '/community');

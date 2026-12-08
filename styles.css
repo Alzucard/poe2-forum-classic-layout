@@ -169,7 +169,7 @@
 .poe2x-row.unread .poe2x-title, .poe2x-row.updated .poe2x-title { font-weight: 500; color: var(--text-1); }
 .poe2x-row:hover .poe2x-title { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .poe2x-excerpt { color: var(--text-3); font-size: 0.929em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poe2x-meta { display: flex; align-items: center; gap: 0.5rem; font-size: 0.857em; color: var(--text-3); }
+.poe2x-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.5rem; font-size: 0.857em; color: var(--text-3); }
 .poe2x-author.staff { color: var(--text-1); }
 .poe2x-created::before { content: '·'; margin-right: 0.5rem; }
 .poe2x-avatar { width: 1rem; height: 1rem; border-radius: 50%; object-fit: cover; }
@@ -229,7 +229,7 @@
   .poe2x-layout { grid-template-columns: minmax(0, 1fr); }
   .poe2x-cats, .poe2x-views { display: flex; flex-wrap: wrap; }
   .poe2x-cat, .poe2x-views button { width: auto; border-left: 0; }
-  .poe2x-head, .poe2x-row, #poe2x-root.compact .poe2x-head, #poe2x-root.compact .poe2x-row { grid-template-columns: 1rem minmax(0, 1fr) 5.5rem; }
+  .poe2x-head, .poe2x-row, #poe2x-root.compact .poe2x-head, #poe2x-root.compact .poe2x-row { grid-template-columns: 1rem minmax(0, 1fr) auto; }
   .poe2x-when { display: none; }
   .poe2x-tools { flex-wrap: wrap; margin-left: 0; }
   .poe2x-search { width: 100%; }

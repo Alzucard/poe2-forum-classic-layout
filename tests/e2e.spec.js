@@ -270,6 +270,16 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"]')).toHaveAttribute('title', /Latest: Fresh topic without replies/);
   });
 
+  // Regression: on a category page the side panel counted only the loaded topics of that category.
+  test('side panel on a category page shows real totals for every category', async ({ page }) => {
+    const cats = [{ href: '/community/feedback', title: 'Feedback', description: '' }, { href: '/community/discussion', title: 'Discussion', description: '' }];
+    await mockForum(page, { 'poe2x:cats': cats }); // the list remembered from the landing page
+    await openList(page, '/community/discussion');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"]')).toHaveClass(/active/);
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"] .poe2x-cat-count')).toHaveText('7');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
+  });
+
   test('bookmarks: toggle, filter and remember', async ({ page }) => {
     await mockForum(page);
     await openList(page, '/community');

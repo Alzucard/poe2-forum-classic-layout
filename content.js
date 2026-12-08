@@ -130,8 +130,10 @@
   }
 
   // ───────────────────────────── Data ─────────────────────────────
+  // Newest MAX_POSTS topics, plus the real topic count (the list may be capped).
   async function fetchPosts(tag) {
     const out = [];
+    let total = 0;
     for (let offset = 0; offset < MAX_POSTS; offset += FETCH_PAGE) {
       // sort=new: the default order starts with the oldest topics, so the cap would drop the newest ones.
       const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=new` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
@@ -139,9 +141,10 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       out.push(...json.data);
-      if (offset + FETCH_PAGE >= (json.meta?.pagination?.total ?? 0)) break;
+      total = json.meta?.pagination?.total ?? 0;
+      if (offset + FETCH_PAGE >= total) break;
     }
-    return out.map(toPost);
+    return { posts: out.map(toPost), total };
   }
 
   function toPost(p) {
@@ -261,8 +264,9 @@
         const info = s.catInfo[id];
         const newest = info?.newest && !inCat.some((p) => p.id === info.newest.id) ? [info.newest] : [];
         const last = lastOf([...inCat, ...newest]);
-        // A category page only loads its own topics; other categories' counts are unknown there.
-        const count = info ? info.total : !s.tag || id === s.tag ? inCat.length : '';
+        // Until the real totals arrive: the landing page counts its loaded topics; a category page
+        // knows only its own total.
+        const count = info ? info.total : !s.tag ? inCat.length : id === s.tag ? s.total ?? '' : '';
         return `<a class="poe2x-cat${id === s.tag ? ' active' : ''}" href="${esc(c.href)}" title="${esc(c.description + lastText(last))}">
           <span class="poe2x-cat-name">${esc(c.title)}</span><span class="poe2x-cat-count">${count}</span>
         </a>`;
@@ -270,7 +274,7 @@
       .join('');
     const bugPosts = s.posts.filter(isBug);
     const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" href="/community">
-          <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.posts.length}</span>
+          <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.total ?? ''}</span>
         </a>`;
     const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#"
           title="Topics titled [Bug] or labeled as a bug (added by this extension)${esc(lastText(lastOf(bugPosts)))}">
@@ -470,7 +474,8 @@
       tag: r.tag,
       sort: r.sort,
       posts: [],
-      catInfo: {}, // category id -> { total, newest }, landing page only
+      total: undefined, // real topic count of this list (posts holds at most MAX_POSTS)
+      catInfo: {}, // category id -> { total, newest }
       catList: siteCats(),
       query: '',
       who: 'all',   // derived from mine/replied in render()
@@ -516,12 +521,12 @@
     render();
 
     try {
-      s.posts = await fetchPosts(r.tag);
+      ({ posts: s.posts, total: s.total } = await fetchPosts(r.tag));
       s.loading = false;
       const title = r.tag && s.posts.flatMap((p) => p.tags).find((t) => t.id === r.tag)?.title;
       if (title) s.heading.textContent = title;
       render();
-      if (!r.tag) loadCatInfo(s, [...document.querySelectorAll('.category-overview a.category-link')].map((a) => a.getAttribute('href').split('/')[2]));
+      loadCatInfo(s, s.catList.map((c) => c.href.split('/')[2]));
       loadActivity(s);
     } catch (err) {
       console.warn('[poe2x] failed, using native layout:', err);

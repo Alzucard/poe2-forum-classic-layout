@@ -7,6 +7,7 @@
   const FETCH_PAGE = 100;      // posts per API request
   const PAGE_STEP = 50;        // rows shown per "Show more"
   const ACTIVITY_WORKERS = 4;  // parallel comment fetches
+  const MAX_COMMENT_PAGES = 20; // 30 top-level comments per page
   const FRESH_MS = 6 * 3600e3; // "NEW" badge window
   const TICK_MS = 400;         // SPA route polling interval
   const BUG_INTENT = 'poe2x:bugIntent'; // sessionStorage flag set by the "+ Bug report" button
@@ -35,7 +36,7 @@
   };
   let seen = store.get('seen', {});          // postId -> comment count when last opened
   let stars = new Set(store.get('stars', [])); // bookmarked post ids
-let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
+  let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
   const prefs = { density: 'comfy', range: 'all', font: 'default', ...store.get('prefs', {}) };
 
   const savePref = (key, value) => { prefs[key] = value; store.set('prefs', prefs); };
@@ -133,37 +134,68 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
   async function fetchPosts(tag) {
     const out = [];
     for (let offset = 0; offset < MAX_POSTS; offset += FETCH_PAGE) {
-      const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
+      // sort=new: the default order starts with the oldest topics, so the cap would drop the newest ones.
+      const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=new` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
       const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       out.push(...json.data);
       if (offset + FETCH_PAGE >= (json.meta?.pagination?.total ?? 0)) break;
     }
-    return out.map((p) => {
-      const created = Date.parse(p.createTime) || 0;
-      return {
-        id: p.id,
-        title: p.title || '(untitled)',
-        excerpt: plainText(p.content).replace(/\s+/g, ' ').trim().slice(0, 140),
-        author: p.author?.name || 'unknown',
-        staff: !!p.author?.staff,
-        avatar: p.author?.avatar,
-        created,
-        activity: created, // upgraded to the newest reply time by loadActivity()
-        comments: p.commentCount || 0,
-        votes: p.voteCount || 0,
-        pinned: !!p.pinned,
-        repliers: null,    // Set of commenter names, filled by loadActivity()
-        tags: (p.tags || []).map((t) => ({ id: t.id, title: t.title })),
-      };
-    });
+    return out.map(toPost);
+  }
+
+  function toPost(p) {
+    const created = Date.parse(p.createTime) || 0;
+    return {
+      id: p.id,
+      title: p.title || '(untitled)',
+      excerpt: plainText(p.content).replace(/\s+/g, ' ').trim().slice(0, 140),
+      author: p.author?.name || 'unknown',
+      staff: !!p.author?.staff,
+      avatar: p.author?.avatar,
+      created,
+      activity: created, // upgraded to the newest reply time by loadActivity()
+      comments: p.commentCount || 0,
+      votes: p.voteCount || 0,
+      pinned: !!p.pinned,
+      repliers: null,    // Set of commenter names, filled by loadActivity()
+      tags: (p.tags || []).map((t) => ({ id: t.id, title: t.title })),
+    };
+  }
+
+  // Real topic count and newest topic per category: the list only holds the newest MAX_POSTS topics.
+  async function loadCatInfo(s, ids) {
+    await Promise.all(ids.map(async (id) => {
+      try {
+        const res = await fetch(`${API}/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const json = await res.json();
+        s.catInfo[id] = { total: json.meta?.pagination?.total ?? 0, newest: json.data?.[0] ? toPost(json.data[0]) : null };
+      } catch (_) { /* keep counting the loaded topics */ }
+    }));
+    scheduleRender();
+  }
+
+  // Top-level comments come 30 per page (newest first); replies nest inside them.
+  async function fetchAllComments(id) {
+    const out = [];
+    for (let offset = 0, page = 0; page < MAX_COMMENT_PAGES; page++) {
+      const res = await fetch(`${API}/posts/${id}/comments?sort=new&offset=${offset}`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const json = await res.json();
+      const data = json.data || [];
+      out.push(...data);
+      offset += data.length;
+      if (!data.length || offset >= (json.meta?.pagination?.total ?? 0)) break;
+    }
+    return out;
   }
 
   // The list API has no "last reply" field, so read each commented post's comments.
   async function loadActivity(s) {
     const withComments = s.posts.filter((p) => p.comments > 0);
-    const cacheKey = (p) => `poe2x2:${p.id}:${p.comments}`;
+    const cacheKey = (p) => `poe2x3:${p.id}:${p.comments}`;
     const apply = (p, newest, names) => { p.activity = Math.max(p.created, newest); p.repliers = new Set(names); };
 
     for (const p of withComments) {
@@ -178,10 +210,8 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
       while (todo.length && state === s) {
         const p = todo.shift();
         try {
-          const res = await fetch(`${API}/posts/${p.id}/comments?sort=new`, { credentials: 'same-origin' });
-          if (!res.ok) continue;
           const names = new Set();
-          const newest = scanComments((await res.json()).data, names);
+          const newest = scanComments(await fetchAllComments(p.id), names);
           apply(p, newest, names);
           sessionStorage.setItem(cacheKey(p), JSON.stringify({ t: newest, a: [...names] }));
           scheduleRender();
@@ -214,14 +244,17 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
         const href = a.getAttribute('href');
         const id = href.split('/')[2];
         const inCat = s.posts.filter((p) => p.tags.some((t) => t.id === id));
-        const last = inCat.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
+        const info = s.catInfo[id];
+        const newest = info?.newest && !inCat.some((p) => p.id === info.newest.id) ? [info.newest] : [];
+        const last = [...inCat, ...newest].reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
+        const count = info ? info.total : inCat.length;
         const icon = a.querySelector('img')?.src;
         const title = a.querySelector('.category-link__title')?.textContent || id;
         const description = a.querySelector('.category-link__description')?.textContent || '';
         return `<a class="poe2x-cat" href="${esc(href)}">
           ${icon ? `<img src="${esc(icon)}" alt="">` : '<span></span>'}
           <span class="poe2x-cat-name"><b>${esc(title)}</b><small>${esc(description)}</small></span>
-          <span class="poe2x-cat-count">${inCat.length} topic${inCat.length === 1 ? '' : 's'}</span>
+          <span class="poe2x-cat-count">${count} topic${count === 1 ? '' : 's'}</span>
           <span class="poe2x-cat-last">${last ? `${esc(last.title)}<small>${ago(last.activity)}</small>` : '<small>no topics</small>'}</span>
         </a>`;
       })
@@ -420,6 +453,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
       tag: r.tag,
       sort: r.sort,
       posts: [],
+      catInfo: {}, // category id -> { total, newest }, landing page only
       query: '',
       who: 'all',
       unreadOnly: false,
@@ -467,6 +501,7 @@ let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports
       const title = r.tag && s.posts.flatMap((p) => p.tags).find((t) => t.id === r.tag)?.title;
       if (title) s.heading.textContent = title;
       render();
+      if (!r.tag) loadCatInfo(s, [...document.querySelectorAll('.category-overview a.category-link')].map((a) => a.getAttribute('href').split('/')[2]));
       loadActivity(s);
     } catch (err) {
       console.warn('[poe2x] failed, using native layout:', err);

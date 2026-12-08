@@ -99,6 +99,14 @@ test.describe('extension', () => {
     await expect(page.locator('.feed.home__content')).toBeHidden(); // native feed replaced
   });
 
+  // Regression: the list once loaded the 300 OLDEST topics, so new topics without replies never showed.
+  test('landing page includes the newest topic', async ({ page }) => {
+    await openList(page, '/community');
+    const { json } = await getJson(page, '/internal-api/community/posts?limit=1&offset=0&sort=new');
+    await page.locator('.poe2x-tabs button[data-sort="new"]').click();
+    await expect(page.locator(`#poe2x-root .poe2x-row[data-id="${json.data[0].id}"]`)).toBeVisible();
+  });
+
   test('landing page: Bug Reports category, filter and bug-report button', async ({ page }) => {
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-newbug')).toHaveAttribute('href', '/community/new-post');
@@ -183,5 +191,128 @@ test.describe('extension', () => {
     await page.goto(BASE + '/community/new-post', { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(2000);
     await expect(page.locator('#poe2x-root')).toHaveCount(0);
+  });
+
+  // Regression: counts once came from the loaded topics only (e.g. 126 instead of 223, News 0 instead of 2).
+  test('category index shows each category\'s real topic count', async ({ page }) => {
+    await openList(page, '/community');
+    const rows = page.locator('#poe2x-root .poe2x-cat:not([data-cat])');
+    await expect(rows.first()).toBeVisible();
+    for (const href of await rows.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) {
+      const id = href.split('/')[2];
+      const { json } = await getJson(page, `/internal-api/community/posts?limit=1&offset=0&sort=new&tags[]=${id}`);
+      const total = json.meta.pagination.total;
+      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`)).toHaveText(`${total} topic${total === 1 ? '' : 's'}`);
+    }
+  });
+});
+
+// Same extension, but the forum's topic/comment API is replaced with fixed data, so features
+// can be checked exactly (the real forum's content changes all the time).
+test.describe('extension with a mocked forum API', () => {
+  const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
+  const doc = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  const post = (id, title, tag, { min = 60, comments = 0, votes = 0, author = 'Someone#0001' } = {}) => ({
+    id, title, author: { name: author, staff: false }, commentCount: comments, voteCount: votes,
+    createTime: ago(min), pinned: false, content: doc(`Body of ${title}`), tags: [{ id: tag, title: tag }],
+  });
+  const comment = (id, author, min, replies = []) => ({ id, author: { name: author }, createTime: ago(min), deleted: false, comments: replies });
+
+  const POSTS = [
+    post(1, 'Long thread with an old reply of mine', 'discussion', { min: 600, comments: 41, votes: 5 }),
+    post(2, 'Fresh topic without replies', 'feedback', { min: 5 }),
+    post(3, 'Patch thoughts', 'feedback', { min: 300, comments: 2, votes: 9 }),
+  ];
+  // Post 1: 40 top-level comments by others (30 per page), and on page 2 a reply by Tester that is the newest.
+  const others = Array.from({ length: 40 }, (_, i) => comment(100 + i, `Other${i}#0001`, 500 - i));
+  others[35].comments = [comment(999, 'Tester#1234', 2)];
+  const COMMENTS = { 1: others, 3: [comment(200, 'Other#0002', 250), comment(201, 'Other#0003', 240)] };
+  const TOTALS = { discussion: 7, feedback: 12 }; // the "real" category sizes, larger than what is loaded
+
+  async function mockForum(page, storage = {}) {
+    await page.addInitScript((items) => {
+      if (sessionStorage.getItem('mock-seeded')) return; // seed once, keep changes across reloads
+      sessionStorage.setItem('mock-seeded', '1');
+      for (const [k, v] of Object.entries(items)) localStorage.setItem(k, JSON.stringify(v));
+    }, storage);
+    await page.route(/\/internal-api\/community\/posts/, (route) => {
+      const url = new URL(route.request().url());
+      const offset = +(url.searchParams.get('offset') || 0);
+      const m = url.pathname.match(/\/posts\/(\d+)\/comments$/);
+      if (m) {
+        const all = COMMENTS[m[1]] || [];
+        return route.fulfill({ json: { data: all.slice(offset, offset + 30), meta: { pagination: { total: all.length } } } });
+      }
+      const tag = url.searchParams.get('tags[]');
+      const list = tag ? POSTS.filter((p) => p.tags[0].id === tag) : POSTS;
+      const limit = +(url.searchParams.get('limit') || 100);
+      const total = tag ? TOTALS[tag] ?? list.length : list.length;
+      return route.fulfill({ json: { data: list.slice(offset, offset + limit), meta: { pagination: { total } } } });
+    });
+  }
+
+  const row = (page, id) => page.locator(`#poe2x-root .poe2x-row[data-id="${id}"]`);
+
+  // Regression: only the first page of 30 comments was read.
+  test('replies on later comment pages count for "Posts I replied to" and last activity', async ({ page }) => {
+    await mockForum(page, { 'poe2x:prefs': { me: 'Tester#1234' } });
+    await openList(page, '/community/discussion');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('2m ago');
+    await page.locator('.poe2x-who').selectOption('replied');
+    await expect(row(page, 1)).toBeVisible();
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
+  });
+
+  test('category index uses real totals and the newest topic', async ({ page }) => {
+    await mockForum(page);
+    await openList(page, '/community');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12 topics');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-last')).toContainText('Fresh topic without replies');
+  });
+
+  test('bookmarks: toggle, filter and remember', async ({ page }) => {
+    await mockForum(page);
+    await openList(page, '/community');
+    await row(page, 3).hover();
+    await row(page, 3).locator('.poe2x-star').click();
+    await expect(row(page, 3).locator('.poe2x-star')).toHaveClass(/on/);
+    await expect(page).toHaveURL(/\/community$/); // the button does not open the topic
+    await page.locator('[data-toggle="starred"]').click();
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(row(page, 3).locator('.poe2x-star')).toHaveClass(/on/, { timeout: 45_000 });
+  });
+
+  test('bug label adds a topic to Bug reports', async ({ page }) => {
+    await mockForum(page);
+    await openList(page, '/community');
+    await page.locator('[data-toggle="bugs"]').click();
+    await expect(page.locator('#poe2x-root .poe2x-empty')).toContainText('No topics match');
+    await page.locator('[data-toggle="bugs"]').click();
+    await row(page, 2).hover();
+    await row(page, 2).locator('.poe2x-bugbtn').click();
+    await page.locator('[data-toggle="bugs"]').click();
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
+    await expect(row(page, 2).locator('.poe2x-bugtag')).toHaveText('Bug');
+  });
+
+  test('unread markers, new-reply count and Mark all read', async ({ page }) => {
+    await mockForum(page, { 'poe2x:seen': { 3: 1 } }); // post 3 seen with 1 reply, now has 2
+    await openList(page, '/community');
+    await expect(row(page, 2)).toHaveClass(/unread/);
+    await expect(row(page, 3)).toHaveClass(/updated/);
+    await expect(row(page, 3).locator('.poe2x-delta')).toHaveText('+1');
+    await page.locator('[data-toggle="markread"]').click();
+    await expect(page.locator('#poe2x-root .poe2x-row.unread, #poe2x-root .poe2x-row.updated')).toHaveCount(0);
+  });
+
+  test('Clear filters brings the topics back', async ({ page }) => {
+    await mockForum(page);
+    await openList(page, '/community');
+    await page.locator('.poe2x-search').fill('zzzz-no-such-topic');
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(0);
+    await page.locator('#poe2x-root [data-clear]').click();
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(3);
+    await expect(page.locator('.poe2x-search')).toHaveValue('');
   });
 });

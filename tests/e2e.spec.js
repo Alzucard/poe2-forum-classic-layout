@@ -26,6 +26,10 @@ async function openList(page, route) {
   const logs = [];
   page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
   page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
+  page.on('requestfinished', async (req) => {
+    if (req.url().includes('/internal-api/')) logs.push(`api ${(await req.response())?.status()} ${req.url().replace(BASE, '')}`);
+  });
+  page.on('requestfailed', (req) => logs.push(`api failed ${req.url().replace(BASE, '')}`));
   await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
   try {
     await page.locator('#poe2x-root .poe2x-row').first().waitFor({ timeout: 45_000 });
@@ -34,6 +38,7 @@ async function openList(page, route) {
       url: location.href,
       forumList: !!document.querySelector('.poe2-community .home'),
       root: document.querySelector('#poe2x-root')?.outerHTML.slice(0, 2000) ?? null,
+      community: document.querySelector('.poe2-community')?.outerHTML.slice(0, 3000) ?? document.body.innerText.slice(0, 1500),
     }));
     throw new Error([err.message, JSON.stringify(state, null, 1), ...logs.slice(-30)].join('\n'));
   }

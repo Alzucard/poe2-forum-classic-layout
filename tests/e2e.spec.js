@@ -229,8 +229,9 @@ test.describe('extension', () => {
 test.describe('extension with a mocked forum API', () => {
   const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
   const doc = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  // type null = text topic: the forum's own category feed picks its template from it and errors without one.
   const post = (id, title, tag, { min = 60, comments = 0, votes = 0, author = 'Someone#0001' } = {}) => ({
-    id, title, author: { name: author, staff: false }, commentCount: comments, voteCount: votes,
+    id, title, type: null, author: { name: author, staff: false }, commentCount: comments, voteCount: votes,
     createTime: ago(min), pinned: false, content: doc(`Body of ${title}`), tags: [{ id: tag, title: tag }],
   });
   const comment = (id, author, min, replies = []) => ({ id, author: { name: author }, createTime: ago(min), deleted: false, comments: replies });

@@ -12,7 +12,7 @@ const test = base.extend({
   // Extensions only load in a persistent context (headed; CI runs this under xvfb).
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext('', {
-      channel: 'chromium',
+      channel: process.env.PW_CHANNEL || 'chromium', // e.g. PW_CHANNEL=msedge where Playwright's Chromium won't start
       headless: false,
       args: [`--disable-extensions-except=${EXTENSION_DIR}`, `--load-extension=${EXTENSION_DIR}`],
     });
@@ -229,9 +229,8 @@ test.describe('extension', () => {
 test.describe('extension with a mocked forum API', () => {
   const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
   const doc = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
-  // type null = text topic: the forum's own category feed picks its template from it and errors without one.
   const post = (id, title, tag, { min = 60, comments = 0, votes = 0, author = 'Someone#0001' } = {}) => ({
-    id, title, type: null, author: { name: author, staff: false }, commentCount: comments, voteCount: votes,
+    id, title, author: { name: author, staff: false }, commentCount: comments, voteCount: votes,
     createTime: ago(min), pinned: false, content: doc(`Body of ${title}`), tags: [{ id: tag, title: tag }],
   });
   const comment = (id, author, min, replies = []) => ({ id, author: { name: author }, createTime: ago(min), deleted: false, comments: replies });
@@ -261,6 +260,9 @@ test.describe('extension with a mocked forum API', () => {
         const all = COMMENTS[m[1]] || [];
         return route.fulfill({ json: { data: all.slice(offset, offset + 30), meta: { pagination: { total: all.length } } } });
       }
+      // The forum's own feed (sort= empty) gets real data: with mocked posts its category page shows
+      // "Unsupported template type" instead of a list. The extension's requests all use sort=new.
+      if (url.searchParams.get('sort') !== 'new') return route.continue();
       const tag = url.searchParams.get('tags[]');
       const list = tag ? POSTS.filter((p) => p.tags[0].id === tag) : POSTS;
       const limit = +(url.searchParams.get('limit') || 100);

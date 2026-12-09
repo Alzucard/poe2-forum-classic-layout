@@ -314,11 +314,10 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-row').first()).toHaveAttribute('data-id', '4');
   });
 
-  test('category index uses real totals and the newest topic', async ({ page }) => {
+  test('category index uses real totals', async ({ page }) => {
     await mockForum(page);
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
-    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"]')).toHaveAttribute('title', /Latest: Fresh topic without replies/);
   });
 
   // Regression: on a category page the side panel counted only the loaded topics of that category.

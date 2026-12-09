@@ -175,14 +175,14 @@
     };
   }
 
-  // Real topic count and newest topic per category: the list holds only part of each category.
+  // Real topic count per category: the list holds only part of each category.
   async function loadCatInfo(s, ids) {
     await Promise.all(ids.map(async (id) => {
       try {
         const res = await fetch(`${API}/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
         if (!res.ok) return;
         const json = await res.json();
-        s.catInfo[id] = { total: json.meta?.pagination?.total ?? 0, newest: json.data?.[0] ? toPost(json.data[0]) : null };
+        s.catInfo[id] = { total: json.meta?.pagination?.total ?? 0 };
       } catch (_) { /* keep counting the loaded topics */ }
     }));
     scheduleRender();
@@ -290,19 +290,15 @@
   }
 
   function renderCats(s) {
-    const lastOf = (list) => list.reduce((m, p) => (!m || p.activity > m.activity ? p : m), null);
-    const lastText = (p) => (p ? ` · Latest: ${p.title}, ${ago(p.activity)}` : '');
     const html = s.catList
       .map((c) => {
         const id = c.href.split('/')[2];
         const inCat = s.posts.filter((p) => p.tags.some((t) => t.id === id));
         const info = s.catInfo[id];
-        const newest = info?.newest && !inCat.some((p) => p.id === info.newest.id) ? [info.newest] : [];
-        const last = lastOf([...inCat, ...newest]);
         // Until the real totals arrive: the landing page counts its loaded topics; a category page
         // knows only its own total.
         const count = info ? info.total : !s.tag ? inCat.length : id === s.tag ? s.total ?? '' : '';
-        return `<a class="poe2x-cat${id === s.tag ? ' active' : ''}" href="${esc(c.href)}" title="${esc(c.description + lastText(last))}">
+        return `<a class="poe2x-cat${id === s.tag ? ' active' : ''}" href="${esc(c.href)}" title="${esc(c.description)}">
           <span class="poe2x-cat-name">${esc(c.title)}</span><span class="poe2x-cat-count">${count}</span>
         </a>`;
       })
@@ -313,7 +309,7 @@
         </a>`;
     // The forum can't search titles, so the count covers this list's loaded topics (what the filter shows).
     const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#" role="button" aria-pressed="${s.bugsOnly}"
-          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the ${s.posts.length} loaded topics of this list${esc(lastText(lastOf(bugPosts)))}">
+          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the ${s.posts.length} loaded topics of this list">
           <span class="poe2x-cat-name"><span class="poe2x-cat-glyph">${ICON.bug}</span>Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
         </a>`;
     const all = allRow + html + bugRow;
@@ -520,7 +516,7 @@
       sort: r.sort,
       posts: [],
       total: undefined, // real topic count of this list (posts holds only the newest and most-voted topics)
-      catInfo: {}, // category id -> { total, newest }
+      catInfo: {}, // category id -> { total }
       catList: siteCats(),
       query: '',
       who: 'all',   // derived from mine/replied in render()

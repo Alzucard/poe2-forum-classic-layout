@@ -17,8 +17,8 @@ coherent look across the whole forum.
 ## Features
 
 - **Topic list** with tabs: Latest activity, New, Top, Most replies. Pinned topics stay on top.
-- **Side panel** with *+ New thread*, the forum's categories with topic counts (hover for the latest
-  topic), and views: *Unread*, *Bookmarked*, *My posts* and *Replied to* (combine them as you like).
+- **Side panel** with *+ New thread*, the forum's categories with topic counts, and views: *Unread*,
+  *Bookmarked*, *My posts* and *Replied to* (combine them as you like).
 - **Filters:** text filter and time range (24h / week / month) above the list.
 - **Topic rows** show votes next to the author, and replies with the time of the last reply on the right.
 - **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*. Unread topics

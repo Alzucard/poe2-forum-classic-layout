@@ -23,8 +23,23 @@ const test = base.extend({
 
 /** Opens a topic-list page and waits for the extension to render rows. */
 async function openList(page, route) {
+  const logs = [];
+  page.on('console', (m) => logs.push(`${m.type()}: ${m.text()}`));
+  page.on('pageerror', (e) => logs.push(`pageerror: ${e.message}`));
   await page.goto(BASE + route, { waitUntil: 'domcontentloaded' });
-  await page.locator('#poe2x-root .poe2x-row').first().waitFor({ timeout: 45_000 });
+  try {
+    await page.locator('#poe2x-root .poe2x-row').first().waitFor({ timeout: 45_000 });
+  } catch (err) { // say why: forum not rendered, extension not mounted, or no rows
+    const state = await page.evaluate(() => ({
+      url: location.href,
+      forumList: !!document.querySelector('.poe2-community .home'),
+      root: document.querySelector('#poe2x-root')?.outerHTML.slice(0, 2000) ?? null,
+    }));
+    throw new Error(`${err.message}
+${JSON.stringify(state, null, 1)}
+${logs.slice(-30).join('
+')}`);
+  }
 }
 
 /** Same-origin JSON fetch from inside the page (normal browser headers and cookies). */

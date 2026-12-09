@@ -291,6 +291,21 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
   });
 
+  // The reply scan is cached per browser, not per tab, so a new tab doesn't read every topic's replies again.
+  test('a new tab reuses the reply scan of an earlier one', async ({ context, page }) => {
+    await mockForum(page);
+    await openList(page, '/community/discussion');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+
+    const tab = await context.newPage();
+    await mockForum(tab);
+    let commentRequests = 0;
+    await tab.route(/\/comments\?/, (route) => { commentRequests++; return route.fallback(); });
+    await openList(tab, '/community/discussion');
+    await expect(row(tab, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    expect(commentRequests).toBe(0);
+  });
+
   // Regression: Top only ranked the newest topics, so older topics with the most votes were missing.
   test('Top includes most-voted topics older than the newest ones', async ({ page }) => {
     await mockForum(page, {}, [post(4, 'Old topic with the most votes', 'feedback', { min: 9000, votes: 491 })]);

@@ -8,6 +8,7 @@
   const PAGE_STEP = 50;        // rows shown per "Show more"
   const ACTIVITY_WORKERS = 4;  // parallel comment fetches
   const MAX_COMMENT_PAGES = 20; // 30 top-level comments per page
+  const MAX_CACHED_TOPICS = 1000; // reply scans kept in localStorage
   const FRESH_MS = 6 * 3600e3; // "NEW" badge window
   const TICK_MS = 400;         // SPA route polling interval
   const BUG_INTENT = 'poe2x:bugIntent'; // sessionStorage flag set by the "+ Bug report" button
@@ -203,16 +204,14 @@
   }
 
   // The list API has no "last reply" field, so read each commented post's comments.
+  // Scans are kept per browser and reused while the topic's reply count is unchanged.
   async function loadActivity(s) {
     const withComments = s.posts.filter((p) => p.comments > 0);
-    const cacheKey = (p) => `poe2x3:${p.id}:${p.comments}`;
     const apply = (p, newest, names) => { p.activity = Math.max(p.created, newest); p.repliers = new Set(names); };
 
     for (const p of withComments) {
-      try {
-        const hit = JSON.parse(sessionStorage.getItem(cacheKey(p)));
-        if (hit) apply(p, hit.t, hit.a);
-      } catch (_) { /* ignore a bad cache entry */ }
+      const hit = store.get(`replies:${p.id}`, null);
+      if (hit?.c === p.comments) apply(p, hit.t, hit.a);
     }
 
     const todo = withComments.filter((p) => !p.repliers);
@@ -223,7 +222,9 @@
           const names = new Set();
           const newest = scanComments(await fetchAllComments(p.id), names);
           apply(p, newest, names);
-          sessionStorage.setItem(cacheKey(p), JSON.stringify({ t: newest, a: [...names] }));
+          try {
+            store.set(`replies:${p.id}`, { c: p.comments, t: newest, a: [...names], at: Date.now() });
+          } catch (_) { /* storage full: the scan still counts for this page */ }
           scheduleRender();
         } catch (_) { /* leave activity = created */ }
       }
@@ -231,6 +232,18 @@
     await Promise.all(Array.from({ length: ACTIVITY_WORKERS }, worker));
     s.scanned = true;
     scheduleRender();
+    pruneReplyCache();
+  }
+
+  // Keep the MAX_CACHED_TOPICS most recently scanned topics.
+  function pruneReplyCache() {
+    const keys = Object.keys(localStorage).filter((k) => k.startsWith('poe2x:replies:'));
+    if (keys.length <= MAX_CACHED_TOPICS) return;
+    keys
+      .map((k) => [k, store.get(k.slice('poe2x:'.length), {}).at || 0])
+      .sort((a, b) => b[1] - a[1])
+      .slice(MAX_CACHED_TOPICS)
+      .forEach(([k]) => localStorage.removeItem(k));
   }
 
   // ───────────────────────────── Topic list view ─────────────────────────────

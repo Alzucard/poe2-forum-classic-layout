@@ -74,8 +74,9 @@ extension's card in `chrome://extensions`.
 The forum's own feed has no "last reply" information. The extension reads the forum's
 `/internal-api/community/...` endpoints (the same ones the site itself uses) to load posts and, for
 posts that have comments, their replies, so it can order by latest activity and find your replies.
-Everything runs in your browser. Settings, read state and bookmarks live in `localStorage`; nothing
-is sent anywhere except to pathofexile2.com.
+What it read is remembered per topic and only read again when the topic gets new replies.
+Everything runs in your browser. Settings, read state, bookmarks and the remembered replies live in
+`localStorage`; nothing is sent anywhere except to pathofexile2.com.
 
 "My posts" needs your forum name (e.g. `Name#1234`). The extension tries to read it from the site
 header and otherwise asks once.

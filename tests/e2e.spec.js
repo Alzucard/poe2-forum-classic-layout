@@ -9,11 +9,11 @@ const BASE = 'https://pathofexile2.com';
 const EXTENSION_DIR = path.resolve(__dirname, '..');
 
 const test = base.extend({
-  // Extensions only load in a persistent context (headed; CI runs this under xvfb).
+  // Extensions only load in a persistent context; headless works with the 'chromium' channel.
   context: async ({}, use) => {
     const context = await chromium.launchPersistentContext('', {
       channel: process.env.PW_CHANNEL || 'chromium', // e.g. PW_CHANNEL=msedge where Playwright's Chromium won't start
-      headless: false,
+      headless: !process.env.PW_HEADED, // PW_HEADED=1 shows the browser window
       args: [`--disable-extensions-except=${EXTENSION_DIR}`, `--load-extension=${EXTENSION_DIR}`],
     });
     await use(context);
@@ -235,18 +235,23 @@ test.describe('extension with a mocked forum API', () => {
   });
   const comment = (id, author, min, replies = []) => ({ id, author: { name: author }, createTime: ago(min), deleted: false, comments: replies });
 
-  const POSTS = [
-    post(1, 'Long thread with an old reply of mine', 'discussion', { min: 600, comments: 41, votes: 5 }),
-    post(2, 'Fresh topic without replies', 'feedback', { min: 5 }),
-    post(3, 'Patch thoughts', 'feedback', { min: 300, comments: 2, votes: 9 }),
-  ];
-  // Post 1: 40 top-level comments by others (30 per page), and on page 2 a reply by Tester that is the newest.
-  const others = Array.from({ length: 40 }, (_, i) => comment(100 + i, `Other${i}#0001`, 500 - i));
-  others[35].comments = [comment(999, 'Tester#1234', 2)];
-  const COMMENTS = { 1: others, 3: [comment(200, 'Other#0002', 250), comment(201, 'Other#0003', 240)] };
+  // Built per test, so "2m ago" stays 2 minutes old however long the earlier tests took.
+  function mockData() {
+    const POSTS = [
+      post(1, 'Long thread with an old reply of mine', 'discussion', { min: 600, comments: 41, votes: 5 }),
+      post(2, 'Fresh topic without replies', 'feedback', { min: 5 }),
+      post(3, 'Patch thoughts', 'feedback', { min: 300, comments: 2, votes: 9 }),
+    ];
+    // Post 1: 40 top-level comments by others (30 per page), and on page 2 a reply by Tester that is the newest.
+    const others = Array.from({ length: 40 }, (_, i) => comment(100 + i, `Other${i}#0001`, 500 - i));
+    others[35].comments = [comment(999, 'Tester#1234', 2)];
+    const COMMENTS = { 1: others, 3: [comment(200, 'Other#0002', 250), comment(201, 'Other#0003', 240)] };
+    return { POSTS, COMMENTS };
+  }
   const TOTALS = { discussion: 7, feedback: 12 }; // the "real" category sizes, larger than what is loaded
 
   async function mockForum(page, storage = {}) {
+    const { POSTS, COMMENTS } = mockData();
     await page.addInitScript((items) => {
       if (sessionStorage.getItem('mock-seeded')) return; // seed once, keep changes across reloads
       sessionStorage.setItem('mock-seeded', '1');

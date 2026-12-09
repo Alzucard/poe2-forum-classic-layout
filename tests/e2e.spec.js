@@ -250,7 +250,8 @@ test.describe('extension with a mocked forum API', () => {
   }
   const TOTALS = { discussion: 7, feedback: 12 }; // the "real" category sizes, larger than what is loaded
 
-  async function mockForum(page, storage = {}) {
+  // olderTop: topics only the forum's top list returns (older than the newest-topics pages).
+  async function mockForum(page, storage = {}, olderTop = []) {
     const { POSTS, COMMENTS } = mockData();
     await page.addInitScript((items) => {
       if (sessionStorage.getItem('mock-seeded')) return; // seed once, keep changes across reloads
@@ -266,10 +267,12 @@ test.describe('extension with a mocked forum API', () => {
         return route.fulfill({ json: { data: all.slice(offset, offset + 30), meta: { pagination: { total: all.length } } } });
       }
       // The forum's own feed (sort= empty) gets real data: with mocked posts its category page shows
-      // "Unsupported template type" instead of a list. The extension's requests all use sort=new.
-      if (url.searchParams.get('sort') !== 'new') return route.continue();
+      // "Unsupported template type" instead of a list. The extension's requests use sort=new or sort=top.
+      const sort = url.searchParams.get('sort');
+      if (sort !== 'new' && sort !== 'top') return route.continue();
       const tag = url.searchParams.get('tags[]');
-      const list = tag ? POSTS.filter((p) => p.tags[0].id === tag) : POSTS;
+      const feed = sort === 'top' ? [...POSTS, ...olderTop].sort((a, b) => b.voteCount - a.voteCount) : POSTS;
+      const list = tag ? feed.filter((p) => p.tags[0].id === tag) : feed;
       const limit = +(url.searchParams.get('limit') || 100);
       const total = tag ? TOTALS[tag] ?? list.length : list.length;
       return route.fulfill({ json: { data: list.slice(offset, offset + limit), meta: { pagination: { total } } } });
@@ -286,6 +289,14 @@ test.describe('extension with a mocked forum API', () => {
     await page.locator('[data-toggle="replied"]').click();
     await expect(row(page, 1)).toBeVisible();
     await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
+  });
+
+  // Regression: Top only ranked the newest topics, so older topics with the most votes were missing.
+  test('Top includes most-voted topics older than the newest ones', async ({ page }) => {
+    await mockForum(page, {}, [post(4, 'Old topic with the most votes', 'feedback', { min: 9000, votes: 491 })]);
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    await expect(page.locator('#poe2x-root .poe2x-row').first()).toHaveAttribute('data-id', '4');
   });
 
   test('category index uses real totals and the newest topic', async ({ page }) => {

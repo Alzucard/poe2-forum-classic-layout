@@ -130,19 +130,27 @@
   }
 
   // ───────────────────────────── Data ─────────────────────────────
-  // Newest MAX_POSTS topics, plus the real topic count (the list may be capped).
+  // Newest MAX_POSTS topics and the FETCH_PAGE most-voted ones, plus the real topic count (the list may be capped).
   async function fetchPosts(tag) {
+    const page = async (offset, sort) => {
+      const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=${sort}` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
+      const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return res.json();
+    };
     const out = [];
     let total = 0;
     for (let offset = 0; offset < MAX_POSTS; offset += FETCH_PAGE) {
       // sort=new: the default order starts with the oldest topics, so the cap would drop the newest ones.
-      const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=new` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
-      const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
+      const json = await page(offset, 'new');
       out.push(...json.data);
       total = json.meta?.pagination?.total ?? 0;
       if (offset + FETCH_PAGE >= total) break;
+    }
+    // The Top tab needs the most-voted topics, which can be older than the newest MAX_POSTS.
+    if (total > out.length) {
+      const have = new Set(out.map((p) => p.id));
+      out.push(...(await page(0, 'top')).data.filter((p) => !have.has(p.id)));
     }
     return { posts: out.map(toPost), total };
   }
@@ -166,7 +174,7 @@
     };
   }
 
-  // Real topic count and newest topic per category: the list only holds the newest MAX_POSTS topics.
+  // Real topic count and newest topic per category: the list holds only part of each category.
   async function loadCatInfo(s, ids) {
     await Promise.all(ids.map(async (id) => {
       try {
@@ -292,7 +300,7 @@
         </a>`;
     // The forum can't search titles, so the count covers this list's loaded topics (what the filter shows).
     const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#" role="button" aria-pressed="${s.bugsOnly}"
-          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the newest ${s.posts.length} topics of this list${esc(lastText(lastOf(bugPosts)))}">
+          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the ${s.posts.length} loaded topics of this list${esc(lastText(lastOf(bugPosts)))}">
           <span class="poe2x-cat-name"><span class="poe2x-cat-glyph">${ICON.bug}</span>Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
         </a>`;
     const all = allRow + html + bugRow;
@@ -498,7 +506,7 @@
       tag: r.tag,
       sort: r.sort,
       posts: [],
-      total: undefined, // real topic count of this list (posts holds at most MAX_POSTS)
+      total: undefined, // real topic count of this list (posts holds only the newest and most-voted topics)
       catInfo: {}, // category id -> { total, newest }
       catList: siteCats(),
       query: '',

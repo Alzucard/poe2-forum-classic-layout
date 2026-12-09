@@ -212,9 +212,12 @@ test.describe('extension', () => {
 test.describe('extension with a mocked forum API', () => {
   const ago = (min) => new Date(Date.now() - min * 60e3).toISOString();
   const doc = (text) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+  // Full shape of the real API: the forum's own category page renders these posts too and needs every field.
   const post = (id, title, tag, { min = 60, comments = 0, votes = 0, author = 'Someone#0001' } = {}) => ({
-    id, title, author: { name: author, staff: false }, commentCount: comments, voteCount: votes,
-    createTime: ago(min), pinned: false, content: doc(`Body of ${title}`), tags: [{ id: tag, title: tag }],
+    id, title, slug: `topic-${id}`, type: 'post', locale: 'en', votable: true, commentStatus: 'open', identityTheme: null,
+    relatedLanguages: [], author: { uuid: `user-${id}`, name: author, staff: false, avatar: null, customAvatar: false },
+    commentCount: comments, voteCount: votes, createTime: ago(min), pinned: false, content: doc(`Body of ${title}`),
+    tags: [{ drillDownTags: [], id: tag, title: tag, description: '', colour: null }],
   });
   const comment = (id, author, min, replies = []) => ({ id, author: { name: author }, createTime: ago(min), deleted: false, comments: replies });
 
@@ -247,7 +250,9 @@ test.describe('extension with a mocked forum API', () => {
       const list = tag ? POSTS.filter((p) => p.tags[0].id === tag) : POSTS;
       const limit = +(url.searchParams.get('limit') || 100);
       const total = tag ? TOTALS[tag] ?? list.length : list.length;
-      return route.fulfill({ json: { data: list.slice(offset, offset + limit), meta: { pagination: { total } } } });
+      const data = list.slice(offset, offset + limit);
+      const pagination = { count: data.length, total, currentPage: Math.floor(offset / limit) + 1, perPage: limit, totalPages: Math.ceil(total / limit) };
+      return route.fulfill({ json: { data, meta: { pagination } } });
     });
   }
 

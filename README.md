@@ -38,6 +38,21 @@ coherent look across the whole forum.
 
 ![Bug Reports filter and font setting](docs/bug-reports-font.jpg)
 
+## Limits
+
+Each list loads the 300 newest topics of that page plus its 100 most-voted topics, not the whole
+forum. Category and *All topics* counts are the forum's real totals, but everything else works on the
+loaded topics only:
+
+- **Latest activity** only moves up loaded topics, so a new reply in an older topic that isn't
+  loaded won't bring it to the top.
+- **Most replies** can miss an older topic with many replies but few votes.
+- **Top with a time range** (24h / week / month) ranks only the loaded topics from that period.
+- **Text filter, Bug Reports, My posts and Replied to** only search the loaded topics. The forum
+  itself can't search titles.
+- **Last reply and Replied to** read up to 600 top-level replies per topic, so in very long threads
+  older replies can be missed.
+
 ## Install
 
 **From a release (recommended):**
@@ -64,19 +79,6 @@ is sent anywhere except to pathofexile2.com.
 
 "My posts" needs your forum name (e.g. `Name#1234`). The extension tries to read it from the site
 header and otherwise asks once.
-
-## Limits
-
-Each list loads the 300 newest topics of that page plus its 100 most-voted topics, not the whole
-forum. Category and *All topics* counts are the forum's real totals, but everything else works on the
-loaded topics only:
-
-- **Most replies** can miss an older topic with many replies but few votes.
-- **Top with a time range** (24h / week / month) ranks only the loaded topics from that period.
-- **Text filter, Bug Reports, My posts and Replied to** only search the loaded topics. The forum
-  itself can't search titles.
-- **Last reply and Replied to** read up to 600 top-level replies per topic, so in very long threads
-  older replies can be missed.
 
 ## Disclaimer
 

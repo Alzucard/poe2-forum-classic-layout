@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "PoE2 Forum Classic Layout",
-  "version": "1.0.7.4",
+  "version": "1.0.7.5",
   "description": "Turns the Path of Exile 2 forum feed into a compact, sortable topic list (Latest activity, New, Top, Most replies).",
   "content_scripts": [
     {

@@ -346,7 +346,7 @@
     return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="/community/post/${p.id}">
       <span class="poe2x-dot" title="${read ? (read === 'updated' ? 'New replies' : 'Unread') : ''}"></span>
       <span class="poe2x-main">
-        <span class="poe2x-title">${badges}${esc(p.title)}<button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
+        <span class="poe2x-title">${badges}<span class="poe2x-title-text">${esc(p.title)}</span><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
         <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
         <span class="poe2x-meta"><span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}" title="Votes">${ICON.up}${p.votes}</span>${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
       </span>

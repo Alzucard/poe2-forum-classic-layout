@@ -314,6 +314,21 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-row').first()).toHaveAttribute('data-id', '4');
   });
 
+  // Regression: a long title pushed the bookmark and bug buttons out of sight.
+  test('a long title still shows the bookmark and bug buttons', async ({ page }) => {
+    const long = 'A very long topic title that keeps going '.repeat(8).trim();
+    await mockForum(page, {}, [post(4, long, 'feedback', { min: 9000, votes: 1 })]);
+    await openList(page, '/community/feedback');
+    const r = row(page, 4);
+    await r.hover();
+    const title = await r.locator('.poe2x-title').boundingBox();
+    for (const btn of ['.poe2x-star', '.poe2x-bugbtn']) {
+      const box = await r.locator(btn).boundingBox();
+      expect(box.x + box.width, btn).toBeLessThanOrEqual(title.x + title.width + 0.5);
+    }
+    await expect(r.locator('.poe2x-title')).toContainText(long.slice(0, 40)); // the title text itself is cut short
+  });
+
   test('category index uses real totals', async ({ page }) => {
     await mockForum(page);
     await openList(page, '/community');

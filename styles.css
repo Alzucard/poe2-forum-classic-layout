@@ -165,7 +165,10 @@
 .poe2x-delta { margin-left: 0.25rem; color: var(--accent); font-size: 0.857em; }
 
 .poe2x-main { min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
-.poe2x-title { color: var(--text-2); font-size: 1.071em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: color 120ms var(--ease); }
+.poe2x-title { display: flex; align-items: center; min-width: 0; color: var(--text-2); font-size: 1.071em; white-space: nowrap; transition: color 120ms var(--ease); }
+/* Only the text is cut short, so the badges and the bookmark and bug buttons stay visible */
+.poe2x-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.poe2x-title > i, .poe2x-title > button { flex: none; }
 .poe2x-row.unread .poe2x-title, .poe2x-row.updated .poe2x-title { font-weight: 500; color: var(--text-1); }
 .poe2x-row:hover .poe2x-title { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
 .poe2x-excerpt { color: var(--text-3); font-size: 0.929em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

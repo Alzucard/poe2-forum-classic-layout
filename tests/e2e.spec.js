@@ -35,10 +35,7 @@ async function openList(page, route) {
       forumList: !!document.querySelector('.poe2-community .home'),
       root: document.querySelector('#poe2x-root')?.outerHTML.slice(0, 2000) ?? null,
     }));
-    throw new Error(`${err.message}
-${JSON.stringify(state, null, 1)}
-${logs.slice(-30).join('
-')}`);
+    throw new Error([err.message, JSON.stringify(state, null, 1), ...logs.slice(-30)].join('\n'));
   }
 }
 

@@ -258,7 +258,10 @@ test.describe('extension with a mocked forum API', () => {
       const tag = url.searchParams.get('tags[]');
       const list = tag ? POSTS.filter((p) => p.tags[0].id === tag) : POSTS;
       const limit = +(url.searchParams.get('limit') || 100);
-      const total = tag ? TOTALS[tag] ?? list.length : list.length;
+      // Only the extension's requests (sort=new) see the larger totals. The forum's own feed would
+      // try to load the missing topics, and its page 2 crashes the view before the extension mounts.
+      const extension = url.searchParams.get('sort') === 'new';
+      const total = tag && extension ? TOTALS[tag] ?? list.length : list.length;
       return route.fulfill({ json: { data: list.slice(offset, offset + limit), meta: { pagination: { total } } } });
     });
   }

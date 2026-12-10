@@ -1,94 +1,174 @@
+<div align="center">
+
 # PoE2 Forum Classic Layout
+
+**A compact, classic-style layout for the [Path of Exile 2 forum](https://pathofexile2.com/community).**
+Sortable topic list, a side panel with categories and views, and a thread view as dense as old Reddit.
 
 [![Forum compatibility](https://img.shields.io/endpoint?style=for-the-badge&labelColor=333&cacheSeconds=300&url=https%3A%2F%2Fraw.githubusercontent.com%2FAlzucard%2Fpoe2-forum-classic-layout%2Fstatus%2Fstatus.json)](https://github.com/Alzucard/poe2-forum-classic-layout/actions/workflows/e2e.yml)
 
+[![Latest release](https://img.shields.io/github/v/release/Alzucard/poe2-forum-classic-layout?label=release)](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Alzucard/poe2-forum-classic-layout/total)](https://github.com/Alzucard/poe2-forum-classic-layout/releases)
+![Manifest V3](https://img.shields.io/badge/manifest-v3-4285F4)
+![Chrome and Edge](https://img.shields.io/badge/browser-Chrome%20%7C%20Edge-555)
+[![License: MIT-0](https://img.shields.io/badge/license-MIT--0-green)](LICENSE)
 
-A Chrome extension that turns the [Path of Exile 2 forum](https://pathofexile2.com/community) into a
-compact, classic-style forum: a sortable topic list, a side panel with categories and views, and a quieter, more
-coherent look across the whole forum.
-
-> Unofficial. Not affiliated with or endorsed by Grinding Gear Games. See [Disclaimer](#disclaimer).
+[Install](#install) · [Features](#features) · [Wiki](https://github.com/Alzucard/poe2-forum-classic-layout/wiki) · [Report a bug](https://github.com/Alzucard/poe2-forum-classic-layout/issues)
 
 ![Topic list with the side panel](docs/topic-list.jpg)
 
-*Screenshots use mock data, not real forum posts.*
+<sub>Screenshots use mock data, not real forum posts.</sub>
+
+</div>
+
+> [!NOTE]
+> Unofficial. Not affiliated with or endorsed by Grinding Gear Games. See the [disclaimer](#disclaimer).
+
+## Contents
+
+- [Features](#features)
+- [Install](#install)
+- [Privacy](#privacy)
+- [How it works](#how-it-works)
+- [Limits](#limits)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Contributing](#contributing)
+- [Disclaimer](#disclaimer)
+- [License](#license)
 
 ## Features
 
-- **Topic list** with tabs: Latest activity, New, Top, Most replies. Pinned topics stay on top.
-- **Side panel** with *+ New thread*, the forum's categories with topic counts, and views: *Unread*,
-  *Bookmarked*, *My posts* and *Replied to* (combine them as you like).
-- **Filters:** text filter and time range (24h / week / month) above the list.
-- **Topic rows** show votes next to the author, and replies with the time of the last reply on the right.
-- **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*. Unread topics
-  get a dot; the bookmark and bug buttons appear when you hover over a topic.
-- **Font setting** (system fonts) for the forum content, on the list and on thread pages.
-- **Compact mode** for the list (font and density live in the *Display* menu), and a **compact thread view** with a floating toggle that cycles compact, extra compact and off. Extra compact is as dense as old Reddit: no avatars, small text, votes next to the name, and a thin line down the left of each reply. Click the line to fold the reply and its answers into one row; *Click to expand* opens it again. Folding is the forum's own, and the forum remembers it.
+### Topic list
+
+- **Tabs:** *Latest activity*, *New*, *Top* and *Most replies*. Pinned topics stay on top.
+- **Topic rows** show the votes next to the author, and the replies with the time of the last reply on the right.
+- **Filters:** a text filter and a time range (24h / week / month) above the list.
+- **Unread tracking and bookmarks**, stored in your browser only, plus *Mark all read*. Unread topics get a dot, and the bookmark and bug buttons appear when you hover over a topic.
+
+### Side panel
+
 - **+ New thread** opens the forum's own new-post page.
-- **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a bug label button on every
-  topic, and a **+ Bug report** button that starts a new post with `[Bug] ` in the title. Bug topics are
-  recognised by a `[Bug]` / `[Bug Report]` title prefix. Bug Reports exists only in browsers running
-  this extension; posts themselves are filed under the forum's real *Feedback* tag.
-- **Shared theme** for threads and the new/edit post forms so every forum page looks the same.
+- **Categories** with the forum's real topic counts.
+- **Views:** *Unread*, *Bookmarked*, *My posts* and *Replied to*. Combine them as you like.
 
-![Compact density](docs/topic-list-compact.jpg)
+### Bug Reports
 
-*Compact density (above), and the Bug Reports filter with the Monospace font setting (below).*
+The forum has no bug tag, so the extension adds a virtual category:
 
-![Bug Reports filter and font setting](docs/bug-reports-font.jpg)
+- **Bug Reports** in the side panel, and a matching filter.
+- **A bug label button** on every topic.
+- **+ Bug report**, which starts a new post with `[Bug] ` in the title.
 
-## Limits
+Bug topics are recognised by a `[Bug]` or `[Bug Report]` title prefix. Bug Reports only exists in browsers that run this extension; the posts themselves are filed under the forum's real *Feedback* tag.
 
-Each list loads the 300 newest topics of that page plus its 100 most-voted topics, not the whole
-forum. Category and *All topics* counts are the forum's real totals, but everything else works on the
-loaded topics only:
+### Thread view
 
-- **Latest activity** only moves up loaded topics, so a new reply in an older topic that isn't
-  loaded won't bring it to the top.
-- **Most replies** can miss an older topic with many replies but few votes.
-- **Top with a time range** (24h / week / month) ranks only the loaded topics from that period.
-- **Text filter, Bug Reports, My posts and Replied to** only search the loaded topics. The forum
-  itself can't search titles.
-- **Last reply and Replied to** read up to 600 top-level replies per topic, so in very long threads
-  older replies can be missed.
+A floating toggle on thread pages cycles through three levels:
+
+| Level | What you get |
+| --- | --- |
+| **Compact** | Tighter spacing, small avatars and capped image heights. |
+| **Extra compact** | As dense as old Reddit: no avatars, small text, votes next to the name, and a thin line down the left of each reply. |
+| **Off** | The forum's own layout. |
+
+In extra compact, click a reply's line to fold the reply and its answers into one row. *Click to expand* opens it again. Folding is the forum's own feature, and the forum remembers what you folded.
+
+### Look and feel
+
+- **Display menu:** compact or comfortable list density, and a font setting (system fonts) for the list and thread pages.
+- **Shared theme:** threads and the new/edit post forms match the list, so every forum page looks the same.
+
+<table>
+  <tr>
+    <td><img src="docs/topic-list-compact.jpg" alt="Compact density"></td>
+    <td><img src="docs/bug-reports-font.jpg" alt="Bug Reports filter and Monospace font"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Compact density</sub></td>
+    <td align="center"><sub>Bug Reports filter with the Monospace font</sub></td>
+  </tr>
+</table>
 
 ## Install
 
-**From a release (recommended):**
+The extension isn't in the Chrome Web Store; you load it in Developer mode.
 
-1. Download the `poe2-forum-classic-layout-<version>.zip` file from the
-   [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it.
-2. Open `chrome://extensions` and turn on **Developer mode**.
+1. Download `poe2-forum-classic-layout-<version>.zip` from the [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it somewhere permanent.
+2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and select the unzipped folder.
 4. Open <https://pathofexile2.com/community>.
 
-**From source:** clone this repository and load the folder with **Load unpacked**. Only
-`manifest.json`, `content.js`, `page-guard.js` and `styles.css` are needed by the extension.
+**Updating:** download the new zip, replace the folder's contents, then click the reload icon on the extension's card. Your settings, bookmarks and read state are kept.
 
-Updating: download the new zip, replace the folder contents, then click the reload icon on the
-extension's card in `chrome://extensions`.
+**From source:** clone this repository and load the folder with **Load unpacked**. The extension only needs `manifest.json`, `content.js`, `page-guard.js` and `styles.css`.
+
+## Privacy
+
+- **No extension permissions**, no background script, and no analytics.
+- **Nothing leaves your browser** except the normal requests to pathofexile2.com.
+- **Settings, read state, bookmarks and the reply cache** live in the forum's `localStorage`. The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page lists every key.
 
 ## How it works
 
-The forum's own feed has no "last reply" information. The extension reads the forum's
-`/internal-api/community/...` endpoints (the same ones the site itself uses) to load posts and, for
-posts that have comments, their replies, so it can order by latest activity and find your replies.
-What it read is remembered per topic and only read again when the topic gets new replies.
-Everything runs in your browser. Settings, read state, bookmarks and the remembered replies live in
-`localStorage`; nothing is sent anywhere except to pathofexile2.com.
+The forum's feed has no "last reply" information. The extension reads the forum's own `/internal-api/community/...` endpoints, the same ones the site uses, to load posts and, for topics with replies, their replies. That lets it sort by latest activity and find the topics you replied to.
 
-"My posts" needs your forum name (e.g. `Name#1234`). The extension tries to read it from the site
-header and otherwise asks once.
+A topic's replies are only read again when it gets new ones, and what was read is shared across tabs and sessions. "My posts" needs your forum name (e.g. `Name#1234`): the extension reads it from the site header, or asks once.
+
+Details are in the wiki's [How It Works](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/How-It-Works) page.
+
+## Limits
+
+Each list loads the 300 newest topics of that page plus its 100 most-voted, not the whole forum. Category and *All topics* counts are the forum's real totals, but sorting, filters and views only see the loaded topics:
+
+- **Latest activity** only moves up loaded topics.
+- **Most replies** can miss an older topic with many replies but few votes.
+- **Top with a time range** only ranks the loaded topics from that period.
+- **Text filter, Bug Reports, My posts and Replied to** only search the loaded topics. The forum itself can't search titles.
+- **Last reply and Replied to** read up to 600 top-level replies per topic.
+
+See [Limits](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Limits) and [Forum Quirks](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Forum-Quirks). One forum bug worth knowing: *Show more comments…* under some replies leads nowhere, with or without this extension.
+
+## Documentation
+
+The **[wiki](https://github.com/Alzucard/poe2-forum-classic-layout/wiki)** has the full manual:
+
+| Page | Covers |
+| --- | --- |
+| [Installation](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Installation) | Release or source install, updating, removing |
+| [Features](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Features) | Every part of the topic list and side panel |
+| [Thread View](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Thread-View) | The compact levels and folding replies |
+| [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) | What is stored, and how to reset it |
+| [How It Works](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/How-It-Works) | Endpoints, the reply scan, caching and requests |
+| [Forum Quirks](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Forum-Quirks) | Bugs in the forum itself and how the extension handles them |
+| [Development and Testing](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Development-and-Testing) | Project layout, tests, CI and releases |
+| [FAQ](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/FAQ) | Common questions and troubleshooting |
+
+## Development
+
+Plain JavaScript and CSS, with no build step and no runtime dependencies. Edit the files, then click reload on the extension's card.
+
+```
+npm install
+npx playwright test                    # headless Chromium with the unpacked extension
+npx playwright test -g "<test name>"   # a single test
+PW_HEADED=1 npx playwright test        # watch it run
+```
+
+The end-to-end tests run against the **real forum**, one worker and in order. Some use a mocked forum API for controlled data. CI runs them on every push to `main`, on pull requests and daily; the result is the **Forum compatibility** badge above. Please keep forum traffic low: run the suite or a single test, never in a loop.
+
+## Contributing
+
+Bug reports and pull requests are welcome.
+
+- **Issues:** include the page URL, what you expected and what happened. A screenshot helps.
+- **Pull requests:** keep changes small, add or update a test in `tests/e2e.spec.js`, and keep this README true when behaviour changes.
+- **Screenshots** in `docs/` use mock data, never real forum posts.
 
 ## Disclaimer
 
-This project is not made by or affiliated with Grinding Gear Games. It relies on undocumented
-internal endpoints that can change or disappear without notice, and it makes extra requests to the
-forum. GGG's [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy)
-restrict automated access and inspecting the site's communication protocols, so use it at your own
-discretion.
+This project is not made by or affiliated with Grinding Gear Games. It relies on undocumented internal endpoints that can change or disappear without notice, and it makes extra requests to the forum. GGG's [Terms of Use](https://www.pathofexile.com/legal/terms-of-use-and-privacy-policy) restrict automated access and inspecting the site's communication protocols, so use it at your own discretion.
 
 ## License
 
-[MIT-0](LICENSE)
+[MIT-0](LICENSE): do anything you like with it, no attribution required.

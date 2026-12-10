@@ -594,8 +594,11 @@
   // A class on <html> (styled in styles.css) plus a floating toggle button.
   function syncThread() {
     const inThread = /^\/community\/post\/\d+\/?$/.test(location.pathname);
-    const on = inThread && prefs.threadCompact !== false;
+    // threadCompact: false = off, 'extra' = extra compact, anything else (true, missing) = compact.
+    const level = prefs.threadCompact === false ? 'off' : prefs.threadCompact === 'extra' ? 'extra' : 'on';
+    const on = inThread && level !== 'off';
     document.documentElement.classList.toggle('poe2x-tc', on);
+    document.documentElement.classList.toggle('poe2x-tc2', inThread && level === 'extra');
 
     let float = document.getElementById('poe2x-float');
     if (!inThread) { float?.remove(); return; }
@@ -604,12 +607,17 @@
       float.innerHTML = `<select class="poe2x-font-floating" title="Font">${fontOptions()}</select>
         <button id="poe2x-tc-toggle" type="button" class="poe2x-tc-toggle"></button>`;
       float.querySelector('select').addEventListener('change', onFontChange);
-      float.querySelector('button').addEventListener('click', () => { savePref('threadCompact', prefs.threadCompact === false); syncThread(); });
+      // Compact → extra → off → compact.
+      float.querySelector('button').addEventListener('click', () => {
+        const next = prefs.threadCompact === false ? true : prefs.threadCompact === 'extra' ? false : 'extra';
+        savePref('threadCompact', next);
+        syncThread();
+      });
       document.body.append(float);
     }
     const btn = float.querySelector('button');
     btn.classList.toggle('on', on);
-    btn.textContent = on ? 'Compact view: on' : 'Compact view: off';
+    btn.textContent = `Compact view: ${level}`;
   }
 
   // ───────────────────────────── Bug report starter ─────────────────────────────

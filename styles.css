@@ -259,6 +259,34 @@
 .poe2x-tc .comment-thread { margin-top: 0.1rem !important; }
 .poe2x-tc .interaction-controls { margin: 0 !important; padding: 0 !important; }
 
+/* Extra compact (poe2x-tc2, on top of poe2x-tc): no avatars, small text, votes in the name line, and the forum's
+   own collapse strip shown as a thin line down the left of each reply. */
+.poe2x-tc2 .avatar { display: none !important; }
+.poe2x-tc2 .user-content { font-size: 12.5px !important; line-height: 1.3 !important; }
+.poe2x-tc2 .contribution-header { font-size: 12px !important; }
+.poe2x-tc2 .comment {
+  display: grid !important; grid-template-columns: auto 1fr; column-gap: 0.5rem; align-items: center;
+  margin-top: 0 !important; padding: 0.1rem 0 0 14px !important;
+}
+.poe2x-tc2 .comment > .comment__author { grid-column: 1; grid-row: 1; display: flex !important; align-items: baseline; gap: 0.5em; }
+.poe2x-tc2 .comment > .comment__actions { grid-column: 2; grid-row: 1; justify-self: start; font-size: 11px; }
+/* Everything else (text, replies, the forum's reply form) gets a full row; a folded reply's "Click to expand" stays on the name line. */
+.poe2x-tc2 .comment > :not(.comment__author, .comment__actions, .comment__collapser, .avatar, :has(> .comment__expander)) { grid-column: 1 / -1; }
+.poe2x-tc2 .comment-thread { margin-left: 0 !important; padding-left: 0 !important; }
+.poe2x-tc2 .comment-thread__reply { margin-left: 0 !important; } /* the forum pulls replies 24px left */
+.poe2x-tc2 .comment__collapser {
+  width: 12px !important; border: 0 !important;
+  background: linear-gradient(var(--line-2), var(--line-2)) no-repeat 50% 1.1em / 1px calc(100% - 1.1em) !important;
+}
+.poe2x-tc2 .comment__collapser:hover { background-image: linear-gradient(var(--accent), var(--accent)) !important; }
+.poe2x-tc2 .comment__collapser::before {
+  content: '\25BE'; position: absolute; top: 0; left: 0; width: 100%;
+  font-size: 12px; line-height: 1.3em; text-align: center; color: var(--text-3);
+}
+.poe2x-tc2 .comment--collapsed > .comment__collapser { background: none !important; }
+.poe2x-tc2 .comment--collapsed > .comment__collapser::before { content: '\25B8'; }
+.poe2x-tc2 .comment__expander { font-size: 0.85em !important; color: var(--text-3) !important; padding: 0 !important; min-height: 0 !important; }
+
 /* ───────────── Floating UI: thread toggle ───────────── */
 .poe2x-float { position: fixed; right: 1rem; bottom: 1rem; z-index: 9999; display: flex; gap: 0.5rem; align-items: center; }
 .poe2x-font-floating, .poe2x-tc-toggle {

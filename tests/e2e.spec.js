@@ -193,18 +193,68 @@ test.describe('extension', () => {
     await expect(page.locator('#poe2x-root .poe2x-row').first()).toBeVisible();
   });
 
-  test('thread page: compact view and toggle', async ({ page }) => {
+  test('thread page: compact levels and toggle', async ({ page }) => {
     await openList(page, '/community');
     const href = await page.locator('.poe2x-row').first().getAttribute('href');
     await page.goto(BASE + href, { waitUntil: 'domcontentloaded' });
     const html = page.locator('html');
-    await expect(html).toHaveClass(/poe2x-tc/, { timeout: 15_000 });
+    const tc = /(^|\s)poe2x-tc(\s|$)/;
     const toggle = page.locator('#poe2x-tc-toggle');
-    await expect(toggle).toBeVisible();
+    // Compact → extra compact → off → compact.
+    await expect(html).toHaveClass(tc, { timeout: 15_000 });
+    await expect(html).not.toHaveClass(/poe2x-tc2/);
+    await expect(toggle).toHaveText('Compact view: on');
+    await toggle.click();
+    await expect(html).toHaveClass(tc);
+    await expect(html).toHaveClass(/poe2x-tc2/);
+    await expect(toggle).toHaveText('Compact view: extra');
     await toggle.click();
     await expect(html).not.toHaveClass(/poe2x-tc/);
+    await expect(toggle).toHaveText('Compact view: off');
     await toggle.click();
-    await expect(html).toHaveClass(/poe2x-tc/);
+    await expect(html).toHaveClass(tc);
+    await expect(html).not.toHaveClass(/poe2x-tc2/);
+    await expect(toggle).toHaveText('Compact view: on');
+  });
+
+  test('thread page: extra compact hides avatars and collapses replies', async ({ page }) => {
+    await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
+    const posts = await getJson(page, '/internal-api/community/posts?limit=100&offset=0&sort=');
+    // The busiest thread is the likeliest to have replies to replies.
+    const busiest = posts.json.data.reduce((a, b) => (b.commentCount > a.commentCount ? b : a));
+    test.skip(busiest.commentCount < 2, 'no thread with replies right now');
+    await page.goto(`${BASE}/community/post/${busiest.id}`, { waitUntil: 'domcontentloaded' });
+    await page.locator('.comment').first().waitFor({ timeout: 15_000 });
+    // A reply with text whose first answer has text too (deleted replies have neither text nor votes).
+    const parent = page.locator('.comment:has(> .comment__content):has(> .comment__thread > .comment > .comment__content)').first();
+    test.skip(!(await parent.count()), 'no reply to a reply in the busiest thread');
+    // Pinned by id: once folded it has no replies left, and the selector above would move on to another one.
+    const c = page.locator(`#${await parent.getAttribute('id')}`);
+
+    await page.locator('#poe2x-tc-toggle').click();
+    await expect(page.locator('html')).toHaveClass(/poe2x-tc2/);
+
+    await expect(c.locator(':scope > .comment__avatar')).toBeHidden();
+    const box = (l) => l.boundingBox();
+    const content = await box(c.locator(':scope > .comment__content'));
+    // Votes sit in the name line, above the text.
+    expect((await box(c.locator(':scope > .comment__actions'))).y).toBeLessThan(content.y);
+    // Each level of replies indents, by at most 20px, so long chains keep their width.
+    const child = await box(c.locator(':scope > .comment__thread > .comment > .comment__content').first());
+    expect(child.x - content.x).toBeGreaterThan(0);
+    expect(child.x - content.x).toBeLessThanOrEqual(20);
+    // Anything else the forum puts in a reply (its reply form, say) gets a row of its own, so the votes stay put.
+    const votesX = (await box(c.locator(':scope > .comment__actions'))).x;
+    await c.evaluate((el) => el.append(Object.assign(document.createElement('div'), { className: 'poe2x-probe', style: 'width: 800px; height: 1px' })));
+    expect((await box(c.locator(':scope > .comment__actions'))).x).toBe(votesX);
+    await c.locator(':scope > .poe2x-probe').evaluate((el) => el.remove());
+
+    // The forum's own collapse: the strip folds the reply into one line, the expander opens it again.
+    await c.locator(':scope > .comment__collapser').click();
+    await expect(c).toHaveClass(/comment--collapsed/);
+    expect((await box(c)).height).toBeLessThanOrEqual(28);
+    await c.locator('.comment__expander').click();
+    await expect(c).not.toHaveClass(/comment--collapsed/);
   });
 
   test('new-post page does not get the topic list', async ({ page }) => {

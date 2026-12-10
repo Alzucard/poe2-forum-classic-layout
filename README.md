@@ -24,7 +24,7 @@ coherent look across the whole forum.
 - **Unread tracking and bookmarks** (stored in your browser only), plus *Mark all read*. Unread topics
   get a dot; the bookmark and bug buttons appear when you hover over a topic.
 - **Font setting** (system fonts) for the forum content, on the list and on thread pages.
-- **Compact mode** for the list (font and density live in the *Display* menu), and a **compact thread view** with a floating on/off toggle.
+- **Compact mode** for the list (font and density live in the *Display* menu), and a **compact thread view** with a floating toggle that cycles compact, extra compact and off. Extra compact is as dense as old Reddit: no avatars, small text, votes next to the name, and a thin line down the left of each reply. Click the line to fold the reply and its answers into one row; *Click to expand* opens it again. Folding is the forum's own, and the forum remembers it.
 - **+ New thread** opens the forum's own new-post page.
 - **Bug Reports:** a virtual category (the forum has no bug tag), a filter, a bug label button on every
   topic, and a **+ Bug report** button that starts a new post with `[Bug] ` in the title. Bug topics are

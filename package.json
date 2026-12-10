@@ -3,7 +3,8 @@
   "private": true,
   "description": "End-to-end tests for the PoE2 Forum Classic Layout extension (run against the real forum).",
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "package": "node scripts/package.js"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0"

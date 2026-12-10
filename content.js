@@ -3,6 +3,11 @@
 
   // ───────────────────────────── Config ─────────────────────────────
   const API = '/internal-api/community';
+  // The forum also serves every page under a language prefix (/de/community, /jp/community, ...).
+  // Routes are read without it; links the extension builds keep it.
+  const LANG_RE = /^\/[a-z]{2}(?=\/community(?:\/|$))/;
+  const lang = () => location.pathname.match(LANG_RE)?.[0] || '';
+  const sitePath = () => location.pathname.slice(lang().length);
   const MAX_POSTS = 300;       // newest posts loaded per list
   const FETCH_PAGE = 100;      // posts per API request
   const PAGE_STEP = 50;        // rows shown per "Show more"
@@ -278,11 +283,14 @@
   function siteCats() {
     const links = [...document.querySelectorAll('.category-overview a.category-link')];
     if (!links.length) return store.get('cats', []);
-    const cats = links.map((a) => ({
-      href: a.getAttribute('href'),
-      title: a.querySelector('.category-link__title')?.textContent || a.getAttribute('href').split('/')[2],
-      description: a.querySelector('.category-link__description')?.textContent || '',
-    }));
+    const cats = links.map((a) => {
+      const href = a.getAttribute('href').replace(LANG_RE, ''); // stored without the language prefix
+      return {
+        href,
+        title: a.querySelector('.category-link__title')?.textContent || href.split('/')[2],
+        description: a.querySelector('.category-link__description')?.textContent || '',
+      };
+    });
     store.set('cats', cats);
     return cats;
   }
@@ -310,13 +318,13 @@
         // Until the real totals arrive: the landing page counts its loaded topics; a category page
         // knows only its own total.
         const count = info ? info.total : !s.tag ? inCat.length : id === s.tag ? s.total ?? '' : '';
-        return `<a class="poe2x-cat${id === s.tag ? ' active' : ''}" href="${esc(c.href)}" title="${esc(c.description)}">
+        return `<a class="poe2x-cat${id === s.tag ? ' active' : ''}" href="${esc(lang() + c.href)}" title="${esc(c.description)}">
           <span class="poe2x-cat-name">${esc(c.title)}</span><span class="poe2x-cat-count">${count}</span>
         </a>`;
       })
       .join('');
     const bugPosts = s.posts.filter(isBug);
-    const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" data-toggle="all" href="/community">
+    const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" data-toggle="all" href="${lang()}/community">
           <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.total ?? ''}</span>
         </a>`;
     // The forum can't search titles, so the count covers this list's loaded topics (what the filter shows).
@@ -355,7 +363,7 @@
       (now - p.created < FRESH_MS ? '<i class="poe2x-new">New</i>' : '');
     const tags = p.tags.map((t) => `<span class="poe2x-tag">${esc(t.title)}</span>`).join('');
     const avatar = p.avatar ? `<img class="poe2x-avatar" src="${esc(p.avatar)}" alt="">` : '';
-    return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="/community/post/${p.id}">
+    return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="${lang()}/community/post/${p.id}">
       <span class="poe2x-dot" title="${read ? (read === 'updated' ? 'New replies' : 'Unread') : ''}"></span>
       <span class="poe2x-main">
         <span class="poe2x-title">${badges}<span class="poe2x-title-text">${esc(p.title)}</span><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
@@ -409,8 +417,8 @@
   const listHtml = (r) => `
     <div class="poe2x-layout">
       <aside class="poe2x-rail">
-        <a class="poe2x-newthread" href="/community/new-post">+ New thread</a>
-        <a class="poe2x-newbug" href="/community/new-post">+ Bug report</a>
+        <a class="poe2x-newthread" href="${lang()}/community/new-post">+ New thread</a>
+        <a class="poe2x-newbug" href="${lang()}/community/new-post">+ Bug report</a>
         <nav class="poe2x-nav">
           <div class="poe2x-cats"></div>
           <hr>
@@ -590,7 +598,7 @@
 
   // /community, /community/<category>, /community/top|new. Returns null for pages that aren't topic lists.
   function route() {
-    const m = location.pathname.match(/^\/community(?:\/([\w-]+))?\/?$/);
+    const m = sitePath().match(/^\/community(?:\/([\w-]+))?\/?$/);
     if (!m) return null;
     const seg = m[1] || '';
     if (['post', 'search', 'new-post', 'edit-post'].includes(seg)) return null;
@@ -601,7 +609,7 @@
   // ───────────────────────────── Compact thread view ─────────────────────────────
   // A class on <html> (styled in styles.css) plus a floating toggle button.
   function syncThread() {
-    const inThread = /^\/community\/post\/\d+\/?$/.test(location.pathname);
+    const inThread = /^\/community\/post\/\d+\/?$/.test(sitePath());
     // threadCompact: false = off, 'extra' = extra compact, anything else (true, missing) = compact.
     const level = prefs.threadCompact === false ? 'off' : prefs.threadCompact === 'extra' ? 'extra' : 'on';
     const on = inThread && level !== 'off';
@@ -631,7 +639,7 @@
   // ───────────────────────────── Bug report starter ─────────────────────────────
   // Arriving from "+ Bug report": put "[Bug] " in the new-post title (once) and show a short hint.
   function syncNewPost() {
-    if (!/^\/community\/new-post(?:\/.*)?$/.test(location.pathname) || !sessionStorage.getItem(BUG_INTENT)) return;
+    if (!/^\/community\/new-post(?:\/.*)?$/.test(sitePath()) || !sessionStorage.getItem(BUG_INTENT)) return;
     const input = document.querySelector('.new-post-form__post-title input');
     if (!input) return; // form not rendered yet: try again next tick
     sessionStorage.removeItem(BUG_INTENT);

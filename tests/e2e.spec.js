@@ -155,6 +155,21 @@ test.describe('extension', () => {
     await expect(page.locator('#poe2x-root .poe2x-title-h')).not.toBeEmpty();
   });
 
+  // The forum serves every page under a language prefix too (/de/community, /jp/community, ...).
+  test('a language-prefixed forum page gets the list and keeps its language in links', async ({ page }) => {
+    await openList(page, '/de/community');
+    await expect(page.locator('#poe2x-root .poe2x-row').first()).toHaveAttribute('href', /^\/de\/community\/post\/\d+$/);
+    await expect(page.locator('#poe2x-root .poe2x-newthread')).toHaveAttribute('href', '/de/community/new-post');
+    await expect(page.locator('#poe2x-root .poe2x-cat[data-cat="all"]')).toHaveAttribute('href', '/de/community');
+    const cat = page.locator('#poe2x-root .poe2x-cat:not([data-cat])').first();
+    await expect(cat).toHaveAttribute('href', /^\/de\/community\/[\w-]+$/);
+    await expect(cat.locator('.poe2x-cat-count')).not.toBeEmpty(); // category id read correctly
+    await cat.click();
+    await expect(page).toHaveURL(/\/de\/community\/[\w-]+$/);
+    await page.locator('#poe2x-root .poe2x-row').first().waitFor({ timeout: 45_000 });
+    await expect(page.locator('#poe2x-root .poe2x-title-h')).not.toBeEmpty();
+  });
+
   test('Top tab sorts by votes', async ({ page }) => {
     await openList(page, '/community');
     await page.locator('.poe2x-tabs button[data-sort="top"]').click();

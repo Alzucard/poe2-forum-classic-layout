@@ -10,7 +10,7 @@ Sortable topic list, a side panel with categories and views, and a thread view a
 [![Latest release](https://img.shields.io/github/v/release/Alzucard/poe2-forum-classic-layout?label=release)](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/Alzucard/poe2-forum-classic-layout/total)](https://github.com/Alzucard/poe2-forum-classic-layout/releases)
 ![Manifest V3](https://img.shields.io/badge/manifest-v3-4285F4)
-![Chrome and Edge](https://img.shields.io/badge/browser-Chrome%20%7C%20Edge-555)
+![Chrome, Edge and Firefox](https://img.shields.io/badge/browser-Chrome%20%7C%20Edge%20%7C%20Firefox-555)
 [![License: MIT-0](https://img.shields.io/badge/license-MIT--0-green)](LICENSE)
 
 [Install](#install) · [Features](#features) · [Wiki](https://github.com/Alzucard/poe2-forum-classic-layout/wiki) · [Report a bug](https://github.com/Alzucard/poe2-forum-classic-layout/issues)
@@ -38,6 +38,8 @@ Sortable topic list, a side panel with categories and views, and a thread view a
 - [License](#license)
 
 ## Features
+
+It works on the English forum and its language versions (`/de/community`, `/fr/community`, …). Links in the list keep your language.
 
 ### Topic list
 
@@ -92,14 +94,18 @@ In extra compact, click a reply's line to fold the reply and its answers into on
 
 ## Install
 
-The extension isn't in the Chrome Web Store; you load it in Developer mode.
+The extension isn't in the Chrome Web Store or on addons.mozilla.org; you install it from the [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest).
 
-1. Download `poe2-forum-classic-layout-<version>.zip` from the [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it somewhere permanent.
+**Chrome and Edge** (loaded in Developer mode):
+
+1. Download `poe2-forum-classic-layout-<version>-chrome.zip` from the [latest release](https://github.com/Alzucard/poe2-forum-classic-layout/releases/latest) and unzip it somewhere permanent.
 2. Open `chrome://extensions` (Edge: `edge://extensions`) and turn on **Developer mode**.
 3. Click **Load unpacked** and select the unzipped folder.
 4. Open <https://pathofexile2.com/community>.
 
-**Updating:** download the new zip, replace the folder's contents, then click the reload icon on the extension's card. Your settings, bookmarks and read state are kept.
+**Firefox** (128 or later): open `poe2-forum-classic-layout-<version>-firefox.xpi` from the latest release in Firefox and click **Add**. The file is signed by Mozilla, so it stays installed.
+
+**Updating:** Chrome and Edge: download the new zip, replace the folder's contents, then click the reload icon on the extension's card. Firefox: open the new `.xpi`. Your settings, bookmarks and read state are kept.
 
 **From source:** clone this repository and load the folder with **Load unpacked**. The extension only needs `manifest.json`, `content.js`, `page-guard.js` and `styles.css`.
 
@@ -153,6 +159,7 @@ npm install
 npx playwright test                    # headless Chromium with the unpacked extension
 npx playwright test -g "<test name>"   # a single test
 PW_HEADED=1 npx playwright test        # watch it run
+npm run package                        # release zips for Chrome and Firefox in dist/
 ```
 
 The end-to-end tests run against the **real forum**, one worker and in order. Some use a mocked forum API for controlled data. CI runs them on every push to `main`, on pull requests and daily; the result is the **Forum compatibility** badge above. Please keep forum traffic low: run the suite or a single test, never in a loop.

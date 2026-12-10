@@ -168,10 +168,16 @@ test.describe('extension', () => {
 
   test('filter box narrows the list', async ({ page }) => {
     await openList(page, '/community');
-    const title = (await page.locator('.poe2x-row .poe2x-title-text').first().textContent()).trim();
-    expect(title).not.toBe('');
-    await page.locator('.poe2x-search').fill(title.slice(0, 12));
-    await expect(page.locator('.poe2x-row').first()).toBeVisible();
+    const first = page.locator('.poe2x-row').first();
+    const id = await first.getAttribute('data-id');
+    const q = (await first.locator('.poe2x-title-text').textContent()).trim().slice(0, 12);
+    expect(q).not.toBe('');
+    await page.locator('.poe2x-search').fill(q);
+    await expect(page.locator(`.poe2x-row[data-id="${id}"]`)).toBeVisible();
+    // Every row left matches in its title, excerpt or author (what the filter searches).
+    const rows = await page.locator('.poe2x-row').evaluateAll((els) => els.map((el) =>
+      ['.poe2x-title-text', '.poe2x-excerpt', '.poe2x-author'].map((c) => el.querySelector(c).textContent).join(' ').toLowerCase()));
+    expect(rows.every((t) => t.includes(q.toLowerCase()))).toBe(true);
     await page.locator('.poe2x-search').fill('zzzz-no-such-topic-zzzz');
     await expect(page.locator('.poe2x-row')).toHaveCount(0);
   });
@@ -216,7 +222,8 @@ test.describe('extension', () => {
       const id = href.split('/')[2];
       const { json } = await getJson(page, `/internal-api/community/posts?limit=1&offset=0&sort=new&tags[]=${id}`);
       const total = json.meta.pagination.total;
-      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`)).toHaveText(String(total));
+      // The extension asked a few seconds earlier, so a topic posted since leaves it one behind.
+      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`)).toHaveText(new RegExp(`^(${total}|${total - 1})$`));
     }
   });
 });
@@ -329,6 +336,19 @@ test.describe('extension with a mocked forum API', () => {
 
   test('category index uses real totals', async ({ page }) => {
     await mockForum(page);
+    await openList(page, '/community');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
+  });
+
+  // Regression: one failed total request left the count of loaded topics in place (CI showed 5 instead of 7).
+  test('a failed category total is asked for again', async ({ page }) => {
+    await mockForum(page);
+    let failed = false;
+    await page.route(/\/posts\?limit=1&.*tags\[\]=feedback/, (route) => {
+      if (failed) return route.fallback();
+      failed = true;
+      return route.fulfill({ status: 500, body: '' });
+    });
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
   });

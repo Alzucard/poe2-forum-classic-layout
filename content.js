@@ -177,12 +177,16 @@
 
   // Real topic count per category: the list holds only part of each category.
   async function loadCatInfo(s, ids) {
+    const total = async (id) => {
+      const res = await fetch(`${API}/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return (await res.json()).meta?.pagination?.total ?? 0;
+    };
     await Promise.all(ids.map(async (id) => {
       try {
-        const res = await fetch(`${API}/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
-        if (!res.ok) return;
-        const json = await res.json();
-        s.catInfo[id] = { total: json.meta?.pagination?.total ?? 0 };
+        // One retry a second later: all categories are asked at once and the forum sometimes refuses one.
+        const n = await total(id).catch(() => new Promise((r) => setTimeout(r, 1000)).then(() => total(id)));
+        s.catInfo[id] = { total: n };
       } catch (_) { /* keep counting the loaded topics */ }
     }));
     scheduleRender();

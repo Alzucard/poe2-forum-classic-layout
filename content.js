@@ -10,6 +10,7 @@
   const MAX_COMMENT_PAGES = 20; // 30 top-level comments per page
   const MAX_CACHED_TOPICS = 1000; // reply scans kept in localStorage
   const FRESH_MS = 6 * 3600e3; // "NEW" badge window
+  const TOTALS_MS = 10 * 60e3; // how long a category's topic count is reused
   const TICK_MS = 400;         // SPA route polling interval
   const BUG_INTENT = 'poe2x:bugIntent'; // sessionStorage flag set by the "+ Bug report" button
 
@@ -176,7 +177,12 @@
   }
 
   // Real topic count per category: the list holds only part of each category.
+  // Kept for TOTALS_MS, so moving between pages doesn't ask for every count again.
   async function loadCatInfo(s, ids) {
+    const saved = store.get('totals', {});
+    const fresh = (id) => saved[id] && Date.now() - saved[id].at < TOTALS_MS;
+    for (const id of ids) if (fresh(id)) s.catInfo[id] = { total: saved[id].n };
+    ids = ids.filter((id) => !fresh(id));
     const total = async (id) => {
       const res = await fetch(`${API}/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -187,8 +193,10 @@
         // One retry a second later: all categories are asked at once and the forum sometimes refuses one.
         const n = await total(id).catch(() => new Promise((r) => setTimeout(r, 1000)).then(() => total(id)));
         s.catInfo[id] = { total: n };
+        saved[id] = { n, at: Date.now() };
       } catch (_) { /* keep counting the loaded topics */ }
     }));
+    try { store.set('totals', saved); } catch (_) { /* storage full: ask again next time */ }
     scheduleRender();
   }
 

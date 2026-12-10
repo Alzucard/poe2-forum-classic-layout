@@ -403,6 +403,22 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
   });
 
+  test('category totals are reused for 10 minutes', async ({ page }) => {
+    const asked = [];
+    page.on('request', (req) => { if (/\/posts\?limit=1&/.test(req.url())) asked.push(req.url()); });
+    // feedback was counted a minute ago, discussion 11 minutes ago.
+    await mockForum(page, { 'poe2x:totals': { feedback: { n: 99, at: Date.now() - 60e3 }, discussion: { n: 98, at: Date.now() - 11 * 60e3 } } });
+    await openList(page, '/community');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('99');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"] .poe2x-cat-count')).toHaveText('7');
+    expect(asked.filter((u) => u.includes('tags[]=feedback'))).toHaveLength(0);
+    // A reload asks for nothing: discussion's new total is remembered now.
+    const before = asked.length;
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"] .poe2x-cat-count')).toHaveText('7');
+    expect(asked.length).toBe(before);
+  });
+
   // Regression: on a category page the side panel counted only the loaded topics of that category.
   test('side panel on a category page shows real totals for every category', async ({ page }) => {
     const cats = [{ href: '/community/feedback', title: 'Feedback', description: '' }, { href: '/community/discussion', title: 'Discussion', description: '' }];

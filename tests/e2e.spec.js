@@ -265,15 +265,22 @@ test.describe('extension', () => {
 
   // Regression: counts once came from the loaded topics only (e.g. 126 instead of 223, News 0 instead of 2).
   test('category index shows each category\'s real topic count', async ({ page }) => {
+    // What the forum answered to the extension's count requests, shown if a count is wrong.
+    const answers = [];
+    const tagOf = (url) => decodeURIComponent(url).match(/tags\[\]=([^&]+)/)?.[1];
+    page.on('response', (res) => { if (/\/posts\?limit=1&/.test(res.url())) answers.push(`${tagOf(res.url())} ${res.status()}`); });
+    page.on('requestfailed', (req) => { if (/\/posts\?limit=1&/.test(req.url())) answers.push(`${tagOf(req.url())} failed: ${req.failure()?.errorText}`); });
     await openList(page, '/community');
     const rows = page.locator('#poe2x-root .poe2x-cat:not([data-cat])');
     await expect(rows.first()).toBeVisible();
     for (const href of await rows.evaluateAll((els) => els.map((el) => el.getAttribute('href')))) {
       const id = href.split('/')[2];
-      const { json } = await getJson(page, `/internal-api/community/posts?limit=1&offset=0&sort=new&tags[]=${id}`);
+      // Asked outside the page, so it stays out of the extension's answers above.
+      const json = await (await page.request.get(`${BASE}/internal-api/community/posts?limit=1&offset=0&sort=new&tags[]=${id}`)).json();
       const total = json.meta.pagination.total;
       // The extension asked a few seconds earlier, so a topic posted since leaves it one behind.
-      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`)).toHaveText(new RegExp(`^(${total}|${total - 1})$`));
+      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`), `count answers: ${answers.join(', ')}`)
+        .toHaveText(new RegExp(`^(${total}|${total - 1})$`));
     }
   });
 });

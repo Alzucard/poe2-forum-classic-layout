@@ -168,11 +168,8 @@ test.describe('extension', () => {
 
   test('filter box narrows the list', async ({ page }) => {
     await openList(page, '/community');
-    // Title text only: the row also holds the bookmark/bug buttons and PINNED/NEW/BUG badges.
-    const title = await page
-      .locator('.poe2x-row .poe2x-title')
-      .first()
-      .evaluate((el) => [...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('').trim());
+    const title = (await page.locator('.poe2x-row .poe2x-title-text').first().textContent()).trim();
+    expect(title).not.toBe('');
     await page.locator('.poe2x-search').fill(title.slice(0, 12));
     await expect(page.locator('.poe2x-row').first()).toBeVisible();
     await page.locator('.poe2x-search').fill('zzzz-no-such-topic-zzzz');
@@ -326,7 +323,8 @@ test.describe('extension with a mocked forum API', () => {
       const box = await r.locator(btn).boundingBox();
       expect(box.x + box.width, btn).toBeLessThanOrEqual(title.x + title.width + 0.5);
     }
-    await expect(r.locator('.poe2x-title')).toContainText(long.slice(0, 40)); // the title text itself is cut short
+    // the title text itself is cut short
+    expect(await r.locator('.poe2x-title-text').evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   });
 
   test('category index uses real totals', async ({ page }) => {

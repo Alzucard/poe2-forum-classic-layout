@@ -283,8 +283,18 @@ test.describe('extension', () => {
     // What the forum answered to the extension's count requests, shown if a count is wrong.
     const answers = [];
     const tagOf = (url) => decodeURIComponent(url).match(/tags\[\]=([^&]+)/)?.[1];
-    page.on('response', (res) => { if (/\/posts\?limit=1&/.test(res.url())) answers.push(`${tagOf(res.url())} ${res.status()}`); });
+    page.on('response', async (res) => {
+      if (!/\/posts\?limit=1&/.test(res.url())) return;
+      const total = await res.json().then((j) => j.meta?.pagination?.total, () => '?');
+      answers.push(`${tagOf(res.url())} ${res.status()} total ${total}`);
+    });
     page.on('requestfailed', (req) => { if (/\/posts\?limit=1&/.test(req.url())) answers.push(`${tagOf(req.url())} failed: ${req.failure()?.errorText}`); });
+    // How often the extension built its list: more than once means the forum replaced the page under it.
+    await page.addInitScript(() => {
+      window.poe2xLists = 0;
+      new MutationObserver((ms) => { for (const m of ms) for (const n of m.addedNodes) if (n.id === 'poe2x-root') window.poe2xLists++; })
+        .observe(document, { childList: true, subtree: true });
+    });
     await openList(page, '/community');
     const rows = page.locator('#poe2x-root .poe2x-cat:not([data-cat])');
     await expect(rows.first()).toBeVisible();
@@ -294,8 +304,13 @@ test.describe('extension', () => {
       const json = await (await page.request.get(`${BASE}/internal-api/community/posts?limit=1&offset=0&sort=new&tags[]=${id}`)).json();
       const total = json.meta.pagination.total;
       // The extension asked a few seconds earlier, so a topic posted since leaves it one behind.
-      await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`), `count answers: ${answers.join(', ')}`)
-        .toHaveText(new RegExp(`^(${total}|${total - 1})$`));
+      try {
+        await expect(page.locator(`#poe2x-root .poe2x-cat[href="${href}"] .poe2x-cat-count`))
+          .toHaveText(new RegExp(`^(${total}|${total - 1})$`));
+      } catch (err) {
+        const lists = await page.evaluate(() => window.poe2xLists);
+        throw new Error(`${err.message}\ncount answers: ${answers.join(', ')}\nlists built: ${lists}`);
+      }
     }
   });
 });

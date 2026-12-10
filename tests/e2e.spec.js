@@ -427,6 +427,22 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
   });
 
+  // Regression: each scanned topic pushed the next redraw back, so while the reply scan kept going the
+  // totals that had arrived stayed hidden (CI showed News 5 instead of 7).
+  test('category totals show while replies are still being scanned', async ({ page }) => {
+    await mockForum(page);
+    // 250 topics with replies, each answered after 100 ms: with 4 at a time the scan takes about 6 seconds.
+    const many = Array.from({ length: 250 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i, comments: 1 }));
+    await page.route(/\/posts\?limit=100&offset=\d+&sort=new$/, (route) => {
+      const offset = +new URL(route.request().url()).searchParams.get('offset');
+      return route.fulfill({ json: { data: many.slice(offset, offset + 100), meta: { pagination: { total: many.length } } } });
+    });
+    await page.route(/\/posts\/\d+\/comments/, (route) =>
+      setTimeout(() => route.fulfill({ json: { data: [], meta: { pagination: { total: 0 } } } }), 100));
+    await openList(page, '/community');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
+  });
+
   // Regression: one failed total request left the count of loaded topics in place (CI showed 5 instead of 7).
   test('a failed category total is asked for again', async ({ page }) => {
     await mockForum(page);

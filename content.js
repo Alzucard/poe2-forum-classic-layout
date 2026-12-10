@@ -267,9 +267,11 @@
   let state = null; // active list view: see build()
   let renderTimer = 0;
 
+  // At most one redraw per 150 ms. Not pushed back by later calls: the reply scan calls this for every
+  // topic, which would otherwise hold off every redraw until it ends.
   function scheduleRender() {
-    clearTimeout(renderTimer);
-    renderTimer = setTimeout(render, 150);
+    if (renderTimer) return;
+    renderTimer = setTimeout(() => { renderTimer = 0; render(); }, 150);
   }
 
   const ICON = {

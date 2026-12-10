@@ -162,7 +162,7 @@ PW_HEADED=1 npx playwright test        # watch it run
 npm run package                        # release zips for Chrome and Firefox in dist/
 ```
 
-The end-to-end tests run against the **real forum**, one worker and in order. Some use a mocked forum API for controlled data. CI runs them on every push to `main`, on pull requests and daily; the result is the **Forum compatibility** badge above. Please keep forum traffic low: run the suite or a single test, never in a loop.
+The end-to-end tests run against the **real forum**, one worker and in order. Some use a mocked forum API for controlled data. CI runs them on every push to `main` and `dev`, on pull requests and daily; the runs on `main` set the **Forum compatibility** badge above. Please keep forum traffic low: run the suite or a single test, never in a loop.
 
 ## Contributing
 

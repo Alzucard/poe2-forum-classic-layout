@@ -2,7 +2,7 @@ name: e2e (real forum)
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev]
   pull_request:
   workflow_dispatch:
   schedule:
@@ -39,9 +39,9 @@ jobs:
             test-results/
           retention-days: 14
       # Publishes the result as a tiny JSON file on an orphan `status` branch; the README banner reads it.
-      # Skipped for pull requests (read-only token) and cancelled runs.
+      # Only for main (dev pushes are tested but do not change the badge); skipped for pull requests and cancelled runs.
       - name: Publish compatibility status
-        if: always() && github.event_name != 'pull_request' && (job.status == 'success' || job.status == 'failure')
+        if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && (job.status == 'success' || job.status == 'failure')
         env:
           RESULT: ${{ job.status }}
           GH_TOKEN: ${{ github.token }}

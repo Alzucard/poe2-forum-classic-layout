@@ -8,8 +8,8 @@
   const LANG_RE = /^\/[a-z]{2}(?=\/community(?:\/|$))/;
   const lang = () => location.pathname.match(LANG_RE)?.[0] || '';
   const sitePath = () => location.pathname.slice(lang().length);
-  const MAX_POSTS = 300;       // newest posts loaded per list
-  const FETCH_PAGE = 100;      // posts per API request
+  const MAX_POSTS = 320;       // newest posts loaded per list
+  const FETCH_PAGE = 40;       // posts per API request (the forum refuses more than 40)
   const PAGE_STEP = 50;        // rows shown per "Show more"
   const ACTIVITY_WORKERS = 4;  // parallel comment fetches
   const MAX_COMMENT_PAGES = 20; // 30 top-level comments per page

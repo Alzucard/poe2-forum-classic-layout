@@ -125,7 +125,7 @@ Details are in the wiki's [How It Works](https://github.com/Alzucard/poe2-forum-
 
 ## Limits
 
-Each list loads the 300 newest topics of that page plus its 100 most-voted, not the whole forum. Category and *All topics* counts are the forum's real totals (a category's count can be up to 10 minutes old), but sorting, filters and views only see the loaded topics:
+Each list loads the 320 newest topics of that page plus its 40 most-voted, not the whole forum. Category and *All topics* counts are the forum's real totals (a category's count can be up to 10 minutes old), but sorting, filters and views only see the loaded topics:
 
 - **Latest activity** only moves up loaded topics.
 - **Most replies** can miss an older topic with many replies but few votes.

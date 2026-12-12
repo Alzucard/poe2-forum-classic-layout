@@ -76,7 +76,7 @@ test.describe('forum contract (what the extension depends on)', () => {
 
   test('comments endpoint keeps its shape', async ({ page }) => {
     await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
-    const posts = await getJson(page, '/internal-api/community/posts?limit=100&offset=0&sort=');
+    const posts = await getJson(page, '/internal-api/community/posts?limit=40&offset=0&sort=');
     const withComments = posts.json.data.find((p) => p.commentCount > 0);
     test.skip(!withComments, 'no post with comments to check right now');
 
@@ -234,7 +234,7 @@ test.describe('extension', () => {
 
   test('thread page: extra compact hides avatars and collapses replies', async ({ page }) => {
     await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
-    const posts = await getJson(page, '/internal-api/community/posts?limit=100&offset=0&sort=');
+    const posts = await getJson(page, '/internal-api/community/posts?limit=40&offset=0&sort=');
     // The busiest thread is the likeliest to have replies to replies.
     const busiest = posts.json.data.reduce((a, b) => (b.commentCount > a.commentCount ? b : a));
     test.skip(busiest.commentCount < 2, 'no thread with replies right now');
@@ -364,7 +364,9 @@ test.describe('extension with a mocked forum API', () => {
       const tag = url.searchParams.get('tags[]');
       const feed = sort === 'top' ? [...POSTS, ...olderTop].sort((a, b) => b.voteCount - a.voteCount) : POSTS;
       const list = tag ? feed.filter((p) => p.tags[0].id === tag) : feed;
-      const limit = +(url.searchParams.get('limit') || 100);
+      const limit = +(url.searchParams.get('limit') || 40);
+      // Like the real forum (since December 2026): at most 40 topics per request.
+      if (limit > 40) return route.fulfill({ status: 400, json: { error: { code: 2, message: 'Invalid query' } } });
       const total = tag ? TOTALS[tag] ?? list.length : list.length;
       return route.fulfill({ json: { data: list.slice(offset, offset + limit), meta: { pagination: { total } } } });
     });
@@ -433,9 +435,10 @@ test.describe('extension with a mocked forum API', () => {
     await mockForum(page);
     // 250 topics with replies, each answered after 100 ms: with 4 at a time the scan takes about 6 seconds.
     const many = Array.from({ length: 250 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i, comments: 1 }));
-    await page.route(/\/posts\?limit=100&offset=\d+&sort=new$/, (route) => {
-      const offset = +new URL(route.request().url()).searchParams.get('offset');
-      return route.fulfill({ json: { data: many.slice(offset, offset + 100), meta: { pagination: { total: many.length } } } });
+    await page.route(/\/posts\?limit=\d+&offset=\d+&sort=new$/, (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      if (+q.get('limit') > 40) return route.fulfill({ status: 400, body: '' });
+      return route.fulfill({ json: { data: many.slice(+q.get('offset'), +q.get('offset') + +q.get('limit')), meta: { pagination: { total: many.length } } } });
     });
     await page.route(/\/posts\/\d+\/comments/, (route) =>
       setTimeout(() => route.fulfill({ json: { data: [], meta: { pagination: { total: 0 } } } }), 100));

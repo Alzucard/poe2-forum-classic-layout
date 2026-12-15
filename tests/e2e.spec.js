@@ -74,18 +74,21 @@ test.describe('forum contract (what the extension depends on)', () => {
     expect(typeof p.tags[0].title).toBe('string');
   });
 
+  // Latest activity reads the newest page of each topic's replies.
   test('comments endpoint keeps its shape', async ({ page }) => {
     await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
-    const posts = await getJson(page, '/internal-api/community/posts?limit=40&offset=0&sort=');
-    const withComments = posts.json.data.find((p) => p.commentCount > 0);
+    const posts = await getJson(page, '/internal-api/community/posts?limit=40&offset=0&sort=new');
+    const withComments = [...posts.json.data].sort((a, b) => b.commentCount - a.commentCount).find((p) => p.commentCount > 0);
     test.skip(!withComments, 'no post with comments to check right now');
 
-    const { status, json } = await getJson(page, `/internal-api/community/posts/${withComments.id}/comments?sort=new`);
+    const { status, json } = await getJson(page, `/internal-api/community/posts/${withComments.id}/comments?sort=new&offset=0`);
     expect(status).toBe(200);
     expect(Array.isArray(json.data)).toBe(true);
+    expect(typeof json.meta.pagination.total).toBe('number'); // tells when there are more pages to read
+    const times = json.data.map((c) => Date.parse(c.createTime));
+    expect(times).toEqual([...times].sort((a, b) => b - a)); // newest first: page 1 holds the newest comments
     const c = json.data[0];
     expect(Number.isNaN(Date.parse(c.createTime))).toBe(false);
-    expect(typeof c.author.name).toBe('string');
     expect(Array.isArray(c.comments)).toBe(true);
     expect(typeof c.deleted).toBe('boolean');
   });
@@ -136,7 +139,8 @@ test.describe('extension', () => {
 
   test('font setting changes the list font and is remembered', async ({ page }) => {
     await openList(page, '/community');
-    const titleFont = () => page.locator('.poe2x-row .poe2x-title').first().evaluate((el) => getComputedStyle(el).fontFamily);
+    // Found and read in one step: a row replaced by a redraw in between reads "" (CI).
+    const titleFont = () => page.evaluate(() => getComputedStyle(document.querySelector('.poe2x-row .poe2x-title')).fontFamily);
     await page.locator('.poe2x-display summary').click(); // font lives in the Display menu
     await page.locator('.poe2x-font').selectOption('mono');
     expect(await titleFont()).toContain('Consolas');
@@ -326,24 +330,20 @@ test.describe('extension with a mocked forum API', () => {
   });
   const comment = (id, author, min, replies = []) => ({ id, author: { name: author }, createTime: ago(min), deleted: false, comments: replies });
 
-  // Built per test, so "2m ago" stays 2 minutes old however long the earlier tests took.
+  // Built per test, so "5m ago" stays 5 minutes old however long the earlier tests took.
   function mockData() {
     const POSTS = [
       post(1, 'Long thread with an old reply of mine', 'discussion', { min: 600, comments: 41, votes: 5 }),
       post(2, 'Fresh topic without replies', 'feedback', { min: 5 }),
       post(3, 'Patch thoughts', 'feedback', { min: 300, comments: 2, votes: 9 }),
     ];
-    // Post 1: 40 top-level comments by others (30 per page), and on page 2 a reply by Tester that is the newest.
-    const others = Array.from({ length: 40 }, (_, i) => comment(100 + i, `Other${i}#0001`, 500 - i));
-    others[35].comments = [comment(999, 'Tester#1234', 2)];
-    const COMMENTS = { 1: others, 3: [comment(200, 'Other#0002', 250), comment(201, 'Other#0003', 240)] };
-    return { POSTS, COMMENTS };
+    return { POSTS };
   }
   const TOTALS = { discussion: 7, feedback: 12 }; // the "real" category sizes, larger than what is loaded
 
   // olderTop: topics only the forum's top list returns (older than the newest-topics pages).
   async function mockForum(page, storage = {}, olderTop = []) {
-    const { POSTS, COMMENTS } = mockData();
+    const { POSTS } = mockData();
     await page.addInitScript((items) => {
       if (sessionStorage.getItem('mock-seeded')) return; // seed once, keep changes across reloads
       sessionStorage.setItem('mock-seeded', '1');
@@ -352,11 +352,6 @@ test.describe('extension with a mocked forum API', () => {
     await page.route(/\/internal-api\/community\/posts/, (route) => {
       const url = new URL(route.request().url());
       const offset = +(url.searchParams.get('offset') || 0);
-      const m = url.pathname.match(/\/posts\/(\d+)\/comments$/);
-      if (m) {
-        const all = COMMENTS[m[1]] || [];
-        return route.fulfill({ json: { data: all.slice(offset, offset + 30), meta: { pagination: { total: all.length } } } });
-      }
       // The forum's own feed (sort= empty) gets real data: with mocked posts its category page shows
       // "Unsupported template type" instead of a list. The extension's requests use sort=new or sort=top.
       const sort = url.searchParams.get('sort');
@@ -374,29 +369,147 @@ test.describe('extension with a mocked forum API', () => {
 
   const row = (page, id) => page.locator(`#poe2x-root .poe2x-row[data-id="${id}"]`);
 
-  // Regression: only the first page of 30 comments was read.
-  test('replies on later comment pages count for "Posts I replied to" and last activity', async ({ page }) => {
-    await mockForum(page, { 'poe2x:prefs': { me: 'Tester#1234' } });
-    await openList(page, '/community/discussion');
-    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
-    await page.locator('[data-toggle="replied"]').click();
-    await expect(row(page, 1)).toBeVisible();
-    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(1);
+  // Replies are read only when a topic is opened: the list asking for every topic's comments was too many requests.
+  test('topic lists ask for no comments', async ({ page }) => {
+    await mockForum(page);
+    let commentRequests = 0;
+    await page.route(/\/comments\?/, (route) => { commentRequests++; return route.fallback(); });
+    for (const path of ['/community', '/community/discussion']) {
+      await openList(page, path);
+      await expect(row(page, 1).locator('.poe2x-replies')).toHaveText('41 replies');
+      await page.waitForLoadState('networkidle'); // a reply scan would have started by now
+    }
+    expect(commentRequests).toBe(0);
   });
 
-  // The reply scan is cached per browser, not per tab, so a new tab doesn't read every topic's replies again.
-  test('a new tab reuses the reply scan of an earlier one', async ({ context, page }) => {
+  // The forum's topic list has no "last reply" time, so Latest activity reads each loaded topic's newest replies.
+  test('Latest activity reads replies only when opened and puts the newest reply first', async ({ page }) => {
     await mockForum(page);
-    await openList(page, '/community/discussion');
-    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    // Topic 1: its newest reply (2 minutes old) is nested under an old comment. Topic 2 has no replies.
+    const COMMENTS = { 1: [comment(100, 'A#0001', 500, [comment(101, 'B#0001', 2)])], 3: [comment(200, 'C#0001', 250)] };
+    const asked = [];
+    await page.route(/\/posts\/\d+\/comments\?/, (route) => {
+      const id = route.request().url().match(/posts\/(\d+)\/comments/)[1];
+      asked.push(id);
+      const all = COMMENTS[id] || [];
+      return route.fulfill({ json: { data: all, meta: { pagination: { total: all.length } } } });
+    });
+    await openList(page, '/community');
+    await page.waitForLoadState('networkidle');
+    expect(asked).toEqual([]);
 
-    const tab = await context.newPage();
-    await mockForum(tab);
-    let commentRequests = 0;
-    await tab.route(/\/comments\?/, (route) => { commentRequests++; return route.fallback(); });
-    await openList(tab, '/community/discussion');
-    await expect(row(tab, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
-    expect(commentRequests).toBe(0);
+    const ids = () => page.locator('#poe2x-root .poe2x-row').evaluateAll((els) => els.map((el) => el.dataset.id));
+    await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('last reply 4h ago');
+    expect(await ids()).toEqual(['1', '2', '3']); // topic 2: posted 5 minutes ago, no replies
+    expect(asked.sort()).toEqual(['1', '3']);
+
+    // Same reply counts after a reload: the answers are reused, nothing is asked again.
+    await openList(page, '/community');
+    await page.waitForLoadState('networkidle'); // the forum can replace the page once on load, which rebuilds the list
+    await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    expect(await ids()).toEqual(['1', '2', '3']);
+    expect(asked.sort()).toEqual(['1', '3']);
+  });
+
+  // Regression: on Latest activity the time range went by posting time, hiding older topics with new replies.
+  test('the time range on Latest activity counts the last reply', async ({ page }) => {
+    await mockForum(page, { 'poe2x:prefs': { range: 'day' } });
+    const OLD = post(5, 'Old topic with a fresh reply', 'feedback', { min: 3 * 1440, comments: 1 });
+    await page.route(/\/posts\?limit=40&offset=0&sort=new$/, (route) =>
+      route.fulfill({ json: { data: [post(2, 'Fresh topic without replies', 'feedback', { min: 5 }), OLD], meta: { pagination: { total: 2 } } } }));
+    await page.route(/\/posts\/5\/comments\?/, (route) => route.fulfill({ json: { data: [comment(300, 'D#0001', 5)], meta: { pagination: { total: 1 } } } }));
+    await openList(page, '/community');
+    await expect(row(page, 5)).toHaveCount(0); // New: posted 3 days ago, outside the past 24h
+    await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
+    await expect(row(page, 5).locator('.poe2x-when')).toHaveText('last reply 5m ago');
+  });
+
+  // Regression: only the first page of 30 comments was read, so a new reply to an older comment went unseen.
+  test('Latest activity finds a new reply on a later comment page, and asks again after a failed read', async ({ page }) => {
+    // Last visit topic 1 had 40 replies, the newest 300 minutes old. Now it has 41: the new one answers a comment on page 2.
+    await mockForum(page, { 'poe2x:activity': { 1: { c: 40, t: Date.now() - 300 * 60e3, at: Date.now() } } });
+    const PAGE1 = Array.from({ length: 30 }, (_, i) => comment(100 + i, 'A#0001', 400 + i));
+    const PAGE2 = [comment(200, 'B#0001', 700, [comment(201, 'C#0001', 2)])];
+    let failTopic3 = true; // the first read of topic 3 fails
+    await page.route(/\/posts\/\d+\/comments\?/, (route) => {
+      const url = new URL(route.request().url());
+      const id = url.pathname.match(/posts\/(\d+)\/comments/)[1];
+      if (id === '3' && failTopic3) { failTopic3 = false; return route.fulfill({ status: 500, json: {} }); }
+      const all = id === '1' ? [...PAGE1, ...PAGE2] : [comment(300, 'D#0001', 250)];
+      const offset = +url.searchParams.get('offset');
+      return route.fulfill({ json: { data: all.slice(offset, offset + 30), meta: { pagination: { total: all.length } } } });
+    });
+    await openList(page, '/community');
+    const tab = (sort) => page.locator(`.poe2x-tabs button[data-sort="${sort}"]`).click();
+    await tab('activity');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('last reply ?');
+    await tab('new');
+    await tab('activity');
+    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('last reply 4h ago');
+  });
+
+  // 100 Feedback topics, newest first (Topic 0 is the newest); counts the extension's topic requests.
+  async function manyTopics(page) {
+    const many = Array.from({ length: 100 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i, votes: i }));
+    const asked = [];
+    await page.route(/\/posts\?limit=\d+&offset=\d+&sort=(new|top)&tags\[\]=feedback$/, (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      const key = `${q.get('sort')} ${q.get('offset')}`;
+      // Every list build starts with this; the forum can replace the page once on load, which builds the list again.
+      if (key === 'new 0') asked.length = 0;
+      asked.push(key);
+      const list = q.get('sort') === 'top' ? [...many].reverse() : many;
+      const offset = +q.get('offset');
+      return route.fulfill({ json: { data: list.slice(offset, offset + +q.get('limit')), meta: { pagination: { total: list.length } } } });
+    });
+    return () => [...asked]; // this list build's requests, repeats included
+  }
+
+  // Loading a whole list up front took 9 requests per category; now each page of 40 is asked for when needed.
+  test('a category loads 40 topics, and Show more the next 40', async ({ page }) => {
+    await mockForum(page);
+    const asked = await manyTopics(page);
+    await openList(page, '/community/feedback');
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(40);
+    expect(asked()).toEqual(['new 0']);
+    const more = page.locator('#poe2x-root .poe2x-more');
+    await expect(more).toHaveText('Show more (60 left)');
+    await more.click();
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(80);
+    await more.click();
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(100);
+    await expect(more).toBeHidden();
+    expect(asked()).toEqual(['new 0', 'new 40', 'new 80']);
+  });
+
+  test('Top asks for the most-voted topics only when opened, and Show more pages through them', async ({ page }) => {
+    await mockForum(page);
+    const asked = await manyTopics(page);
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    await expect(row(page, 1099)).toBeVisible(); // the most-voted topic, not among the newest 40
+    await page.locator('#poe2x-root .poe2x-more').click();
+    await expect(row(page, 1040)).toBeVisible();
+    expect(asked()).toEqual(['new 0', 'top 0', 'top 40']);
+  });
+
+  // Regression: Top opened while another page was loading never asked for the most-voted topics.
+  test('Top opened while Show more is loading still gets the most-voted topics', async ({ page }) => {
+    await mockForum(page);
+    const asked = await manyTopics(page);
+    let release;
+    const held = new Promise((resolve) => { release = resolve; });
+    await page.route(/offset=40&sort=new&tags\[\]=feedback$/, async (route) => { await held; return route.fallback(); });
+    await openList(page, '/community/feedback');
+    await page.locator('#poe2x-root .poe2x-more').click();
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    release();
+    await expect(row(page, 1099)).toBeVisible(); // the most-voted topic, not among the newest 80
+    expect(asked()).toEqual(['new 0', 'new 40', 'top 0']);
   });
 
   // Regression: Top only ranked the newest topics, so older topics with the most votes were missing.
@@ -412,6 +525,7 @@ test.describe('extension with a mocked forum API', () => {
     const long = 'A very long topic title that keeps going '.repeat(8).trim();
     await mockForum(page, {}, [post(4, long, 'feedback', { min: 9000, votes: 1 })]);
     await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click(); // the topic is only on the Top list
     const r = row(page, 4);
     await r.hover();
     const title = await r.locator('.poe2x-title').boundingBox();
@@ -425,23 +539,6 @@ test.describe('extension with a mocked forum API', () => {
 
   test('category index uses real totals', async ({ page }) => {
     await mockForum(page);
-    await openList(page, '/community');
-    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
-  });
-
-  // Regression: each scanned topic pushed the next redraw back, so while the reply scan kept going the
-  // totals that had arrived stayed hidden (CI showed News 5 instead of 7).
-  test('category totals show while replies are still being scanned', async ({ page }) => {
-    await mockForum(page);
-    // 250 topics with replies, each answered after 100 ms: with 4 at a time the scan takes about 6 seconds.
-    const many = Array.from({ length: 250 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i, comments: 1 }));
-    await page.route(/\/posts\?limit=\d+&offset=\d+&sort=new$/, (route) => {
-      const q = new URL(route.request().url()).searchParams;
-      if (+q.get('limit') > 40) return route.fulfill({ status: 400, body: '' });
-      return route.fulfill({ json: { data: many.slice(+q.get('offset'), +q.get('offset') + +q.get('limit')), meta: { pagination: { total: many.length } } } });
-    });
-    await page.route(/\/posts\/\d+\/comments/, (route) =>
-      setTimeout(() => route.fulfill({ json: { data: [], meta: { pagination: { total: 0 } } } }), 100));
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('12');
   });

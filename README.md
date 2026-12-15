@@ -43,16 +43,16 @@ It works on the English forum and its language versions (`/de/community`, `/fr/c
 
 ### Topic list
 
-- **Tabs:** *Latest activity*, *New*, *Top* and *Most replies*. Pinned topics stay on top.
-- **Topic rows** show the votes next to the author, and the replies with the time of the last reply on the right.
-- **Filters:** a text filter and a time range (24h / week / month) above the list.
+- **Tabs:** *New*, *Latest activity* (newest reply first, with each topic's last reply time), *Top* and *Most replies*. Pinned topics stay on top.
+- **Topic rows** show the votes and the posting time next to the author, and the number of replies on the right.
+- **Filters:** a text filter and a time range (24h / week / month) above the list. On *Latest activity* the time range counts a topic's last reply.
 - **Unread tracking and bookmarks**, stored in your browser only, plus *Mark all read*. Unread topics get a dot, and the bookmark and bug buttons appear when you hover over a topic.
 
 ### Side panel
 
 - **+ New thread** opens the forum's own new-post page.
 - **Categories** with the forum's real topic counts.
-- **Views:** *Unread*, *Bookmarked*, *My posts* and *Replied to*. Combine them as you like.
+- **Views:** *Unread*, *Bookmarked* and *My posts*. Combine them as you like.
 
 ### Bug Reports
 
@@ -113,25 +113,24 @@ The extension isn't in the Chrome Web Store or on addons.mozilla.org; you instal
 
 - **No extension permissions**, no background script, and no analytics.
 - **Nothing leaves your browser** except the normal requests to pathofexile2.com.
-- **Settings, read state, bookmarks and the reply cache** live in the forum's `localStorage`. The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page lists every key.
+- **Settings, read state, bookmarks and last-reply times** live in the forum's `localStorage`, under keys starting with `poe2x:` (last-reply times are `poe2x:activity`). The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page describes the keys.
 
 ## How it works
 
-The forum's feed has no "last reply" information. The extension reads the forum's own `/internal-api/community/...` endpoints, the same ones the site uses, to load posts and, for topics with replies, their replies. That lets it sort by latest activity and find the topics you replied to.
+The extension reads the forum's own `/internal-api/community/...` endpoints, the same ones the site uses, to load the topic list, 40 topics per request (the most the forum allows). A list asks for its first 40 newest topics when you open it, the next 40 each time you click *Show more*, and the most-voted topics only once you open *Top*, so opening a category costs one request instead of loading hundreds of topics up front. Opening a list reads no replies. The forum's topic list has no "last reply" time and the forum offers no sort by activity, so *Latest activity* asks for the newest page of replies of each loaded topic that has replies: usually one request per topic, made only while that tab is open. A topic's last reply time is remembered until its reply count changes, so coming back only asks about topics with new replies. If a topic has new replies but its newest page shows nothing newer than last time, the new reply answers an older comment, so the next pages are read until it turns up (at most 10 pages). A topic whose replies can't be read shows *last reply ?* and is asked again the next time.
 
-A topic's replies are only read again when it gets new ones, and what was read is shared across tabs and sessions. "My posts" needs your forum name (e.g. `Name#1234`): the extension reads it from the site header, or asks once.
+"My posts" needs your forum name (e.g. `Name#1234`): the extension reads it from the site header, or asks once.
 
 Details are in the wiki's [How It Works](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/How-It-Works) page.
 
 ## Limits
 
-Each list loads the 320 newest topics of that page plus its 40 most-voted, not the whole forum. Category and *All topics* counts are the forum's real totals (a category's count can be up to 10 minutes old), but sorting, filters and views only see the loaded topics:
+A list holds only the topics loaded so far: the 40 newest when you open it, 40 more with each *Show more*, and on *Top* the most-voted, 40 at a time. Category and *All topics* counts are the forum's real totals (a category's count can be up to 10 minutes old), but sorting, filters and views only see the loaded topics. Click *Show more* to look further back:
 
-- **Latest activity** only moves up loaded topics.
+- **Latest activity** only re-orders the loaded topics: an older topic that just got a reply shows up only once *Show more* has loaded it. The first time a topic is read, a reply nested under an older comment of a topic with more than 30 comments can be missed.
 - **Most replies** can miss an older topic with many replies but few votes.
 - **Top with a time range** only ranks the loaded topics from that period.
-- **Text filter, Bug Reports, My posts and Replied to** only search the loaded topics. The forum itself can't search titles.
-- **Last reply and Replied to** read up to 600 top-level replies per topic.
+- **Text filter, Bug Reports and My posts** only search the loaded topics. The forum itself can't search titles.
 
 See [Limits](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Limits) and [Forum Quirks](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Forum-Quirks). One forum bug worth knowing: *Show more comments…* under some replies leads nowhere, with or without this extension.
 
@@ -145,7 +144,7 @@ The **[wiki](https://github.com/Alzucard/poe2-forum-classic-layout/wiki)** has t
 | [Features](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Features) | Every part of the topic list and side panel |
 | [Thread View](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Thread-View) | The compact levels and folding replies |
 | [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) | What is stored, and how to reset it |
-| [How It Works](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/How-It-Works) | Endpoints, the reply scan, caching and requests |
+| [How It Works](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/How-It-Works) | Endpoints, caching and requests |
 | [Forum Quirks](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Forum-Quirks) | Bugs in the forum itself and how the extension handles them |
 | [Development and Testing](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Development-and-Testing) | Project layout, tests, CI and releases |
 | [FAQ](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/FAQ) | Common questions and troubleshooting |

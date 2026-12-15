@@ -138,7 +138,7 @@
 .poe2x-display-menu button { cursor: pointer; padding: 0; font: inherit; color: var(--text-3); background: none; border: 0; }
 .poe2x-display-menu button:hover { color: var(--text-1); }
 
-/* Topic rows: dot | topic (votes in the meta line) | replies over last activity, with one header row */
+/* Topic rows: dot | topic (votes in the meta line) | replies (and on Latest activity the last reply), with one header row */
 .poe2x-head, .poe2x-row {
   display: grid; grid-template-columns: 1rem minmax(0, 1fr) 9rem; align-items: center; gap: 0.75rem; padding: 0 1rem;
 }

@@ -8,22 +8,20 @@
   const LANG_RE = /^\/[a-z]{2}(?=\/community(?:\/|$))/;
   const lang = () => location.pathname.match(LANG_RE)?.[0] || '';
   const sitePath = () => location.pathname.slice(lang().length);
-  const MAX_POSTS = 320;       // newest posts loaded per list
-  const FETCH_PAGE = 40;       // posts per API request (the forum refuses more than 40)
-  const PAGE_STEP = 50;        // rows shown per "Show more"
-  const ACTIVITY_WORKERS = 4;  // parallel comment fetches
-  const MAX_COMMENT_PAGES = 20; // 30 top-level comments per page
-  const MAX_CACHED_TOPICS = 1000; // reply scans kept in localStorage
+  const FETCH_PAGE = 40;       // posts per API request and per "Show more" (the forum refuses more than 40)
   const FRESH_MS = 6 * 3600e3; // "NEW" badge window
   const TOTALS_MS = 10 * 60e3; // how long a category's topic count is reused
   const TICK_MS = 400;         // SPA route polling interval
   const BUG_INTENT = 'poe2x:bugIntent'; // sessionStorage flag set by the "+ Bug report" button
+  const REPLY_WORKERS = 4;     // topics whose replies Latest activity reads at once
+  const MAX_COMMENT_PAGES = 10; // pages of 30 top-level comments Latest activity reads at most for one topic
+  const MAX_CACHED_TOPICS = 1000; // last-reply times kept in localStorage
 
   const SORTS = {
-    activity: { label: 'Latest activity', cmp: (a, b) => b.activity - a.activity },
     new: { label: 'New', cmp: (a, b) => b.created - a.created },
-    top: { label: 'Top', cmp: (a, b) => b.votes - a.votes || b.activity - a.activity },
-    replies: { label: 'Most replies', cmp: (a, b) => b.comments - a.comments || b.activity - a.activity },
+    activity: { label: 'Latest activity', cmp: (a, b) => activity(b) - activity(a) },
+    top: { label: 'Top', cmp: (a, b) => b.votes - a.votes || b.created - a.created },
+    replies: { label: 'Most replies', cmp: (a, b) => b.comments - a.comments || b.created - a.created },
   };
   const RANGES = { all: ['All time', 0], day: ['Past 24h', 864e5], week: ['Past week', 6048e5], month: ['Past month', 2592e6] };
   // System fonts only (nothing is downloaded). "default" leaves the forum's own font untouched.
@@ -44,6 +42,8 @@
   let stars = new Set(store.get('stars', [])); // bookmarked post ids
   let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
   const prefs = { density: 'comfy', range: 'all', font: 'default', ...store.get('prefs', {}) };
+  // Replies were once read for every listed topic and cached here; drop what earlier versions left behind.
+  for (const k of Object.keys(localStorage)) if (k.startsWith('poe2x:replies:')) localStorage.removeItem(k);
 
   const savePref = (key, value) => { prefs[key] = value; store.set('prefs', prefs); };
   // Re-read before writing so changes made in another tab aren't overwritten.
@@ -100,18 +100,6 @@
     return (node.content || []).map(plainText).join(node.type === 'doc' ? ' ' : '');
   }
 
-  // Newest non-deleted comment time (ms); collects commenter names into `authors`.
-  function scanComments(list, authors) {
-    let newest = 0;
-    for (const c of list || []) {
-      if (c.deleted) continue;
-      if (c.author?.name) authors.add(c.author.name);
-      newest = Math.max(newest, Date.parse(c.createTime) || 0, scanComments(c.comments, authors));
-    }
-    return newest;
-  }
-
-  // ───────────────────────────── "Me" ─────────────────────────────
   // Remembered name, else best effort from a profile link in the site header.
   function myName() {
     if (prefs.me) return prefs.me;
@@ -137,29 +125,102 @@
   }
 
   // ───────────────────────────── Data ─────────────────────────────
-  // Newest MAX_POSTS topics and the FETCH_PAGE most-voted ones, plus the real topic count (the list may be capped).
-  async function fetchPosts(tag) {
-    const page = async (offset, sort) => {
-      const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=${sort}` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
-      const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
+  // One page of a list: sort=new (newest first) or sort=top (most votes first), plus the list's real topic count.
+  // (The forum's default order starts with the oldest topics.)
+  async function fetchPage(tag, sort, offset) {
+    const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=${sort}` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
+    const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    return { posts: (json.data || []).map(toPost), total: json.meta?.pagination?.total ?? 0 };
+  }
+
+  // Next page of the newest or the most-voted topics, added to the list. Top's pages can hold older topics.
+  const pageKind = (s) => (s.sort === 'top' ? 'top' : 'new');
+  async function loadMore(s, kind) {
+    if (s.fetching) return;
+    s.fetching = true;
+    try {
+      const { posts, total } = await fetchPage(s.tag, kind, s.next[kind]);
+      if (state !== s) return;
+      const have = new Set(s.posts.map((p) => p.id));
+      s.posts.push(...posts.filter((p) => !have.has(p.id)));
+      s.next[kind] += FETCH_PAGE;
+      s.total = total;
+    } finally {
+      s.fetching = false;
+    }
+    render();
+    // A tab opened while this page was loading (Top, say) still needs its own first page.
+    if (!s.next[pageKind(s)]) return loadMore(s, pageKind(s)).catch((err) => console.warn('[poe2x] could not load more topics:', err));
+    if (s.sort === 'activity') readReplies(s);
+  }
+
+  // Time of a topic's newest reply, or of the topic itself while that isn't known (or it has none).
+  const activity = (p) => Math.max(p.created, p.lastReply || 0);
+
+  // Newest of a page of comments and the replies nested in them (a deleted comment's replies still count).
+  function newestIn(list) {
+    let t = 0;
+    for (const c of list || []) t = Math.max(t, c.deleted ? 0 : Date.parse(c.createTime) || 0, newestIn(c.comments));
+    return t;
+  }
+
+  // Newest reply of a topic. Page 1 holds the newest top-level comments, but a new reply to an older comment
+  // sits on that comment's page: when the reply count went up and page 1 shows nothing newer than last time
+  // (before), the next pages are read until the new reply turns up.
+  async function newestReply(p, before) {
+    const known = before && before.c < p.comments ? before.t : -1;
+    let t = 0;
+    for (let offset = 0, page = 0; page < MAX_COMMENT_PAGES; page++) {
+      const res = await fetch(`${API}/posts/${p.id}/comments?sort=new&offset=${offset}`, { credentials: 'same-origin' });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
+      const json = await res.json();
+      const data = json.data || [];
+      t = Math.max(t, newestIn(data));
+      offset += data.length;
+      if (t > known || !data.length || offset >= (json.meta?.pagination?.total ?? 0)) break;
+    }
+    return t;
+  }
+
+  // The forum's topic list has no "last reply" time, so Latest activity reads the newest page of replies
+  // (usually one request) of each loaded topic that has replies, and only while that tab is open. An answer is
+  // kept while the topic's reply count stays the same, so later visits only ask about topics with new replies.
+  async function readReplies(s) {
+    const saved = store.get('activity', {});
+    for (const p of s.posts) {
+      if (!p.comments || p.lastReply != null || p.queued) continue; // null: the last read failed, ask again
+      if (saved[p.id]?.c === p.comments) p.lastReply = saved[p.id].t;
+      else { p.queued = true; s.replyQueue.push(p); }
+    }
+    // Up to REPLY_WORKERS readers; those that stopped when the tab was left are replaced when it is opened again.
+    const start = Math.min(REPLY_WORKERS - s.readers, s.replyQueue.length);
+    if (start <= 0) return render();
+    s.readers += start;
+    render();
+    const found = {};
+    const worker = async () => {
+      while (s.replyQueue.length && state === s && s.sort === 'activity') { // stops when the tab is left
+        const p = s.replyQueue.shift();
+        try {
+          p.lastReply = await newestReply(p, saved[p.id]);
+          found[p.id] = { c: p.comments, t: p.lastReply, at: Date.now() };
+        } catch (_) {
+          p.lastReply = null; // sorted by its posting time until a later read works
+          p.queued = false;
+        }
+      }
+      s.readers--;
     };
-    const out = [];
-    let total = 0;
-    for (let offset = 0; offset < MAX_POSTS; offset += FETCH_PAGE) {
-      // sort=new: the default order starts with the oldest topics, so the cap would drop the newest ones.
-      const json = await page(offset, 'new');
-      out.push(...json.data);
-      total = json.meta?.pagination?.total ?? 0;
-      if (offset + FETCH_PAGE >= total) break;
+    await Promise.all(Array.from({ length: start }, worker));
+    const all = { ...store.get('activity', {}), ...found }; // re-read: another tab may have saved meanwhile
+    const ids = Object.keys(all);
+    if (ids.length > MAX_CACHED_TOPICS) {
+      ids.sort((a, b) => all[b].at - all[a].at).slice(MAX_CACHED_TOPICS).forEach((id) => delete all[id]);
     }
-    // The Top tab needs the most-voted topics, which can be older than the newest MAX_POSTS.
-    if (total > out.length) {
-      const have = new Set(out.map((p) => p.id));
-      out.push(...(await page(0, 'top')).data.filter((p) => !have.has(p.id)));
-    }
-    return { posts: out.map(toPost), total };
+    try { store.set('activity', all); } catch (_) { /* storage full: asked again next time */ }
+    if (!s.readers) render(); // one redraw at the end: redrawing during the reads could swallow a click
   }
 
   function toPost(p) {
@@ -172,11 +233,9 @@
       staff: !!p.author?.staff,
       avatar: p.author?.avatar,
       created,
-      activity: created, // upgraded to the newest reply time by loadActivity()
       comments: p.commentCount || 0,
       votes: p.voteCount || 0,
       pinned: !!p.pinned,
-      repliers: null,    // Set of commenter names, filled by loadActivity()
       tags: (p.tags || []).map((t) => ({ id: t.id, title: t.title })),
     };
   }
@@ -202,77 +261,11 @@
       } catch (_) { /* keep counting the loaded topics */ }
     }));
     try { store.set('totals', saved); } catch (_) { /* storage full: ask again next time */ }
-    scheduleRender();
-  }
-
-  // Top-level comments come 30 per page (newest first); replies nest inside them.
-  async function fetchAllComments(id) {
-    const out = [];
-    for (let offset = 0, page = 0; page < MAX_COMMENT_PAGES; page++) {
-      const res = await fetch(`${API}/posts/${id}/comments?sort=new&offset=${offset}`, { credentials: 'same-origin' });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      const data = json.data || [];
-      out.push(...data);
-      offset += data.length;
-      if (!data.length || offset >= (json.meta?.pagination?.total ?? 0)) break;
-    }
-    return out;
-  }
-
-  // The list API has no "last reply" field, so read each commented post's comments.
-  // Scans are kept per browser and reused while the topic's reply count is unchanged.
-  async function loadActivity(s) {
-    const withComments = s.posts.filter((p) => p.comments > 0);
-    const apply = (p, newest, names) => { p.activity = Math.max(p.created, newest); p.repliers = new Set(names); };
-
-    for (const p of withComments) {
-      const hit = store.get(`replies:${p.id}`, null);
-      if (hit?.c === p.comments) apply(p, hit.t, hit.a);
-    }
-
-    const todo = withComments.filter((p) => !p.repliers);
-    const worker = async () => {
-      while (todo.length && state === s) {
-        const p = todo.shift();
-        try {
-          const names = new Set();
-          const newest = scanComments(await fetchAllComments(p.id), names);
-          apply(p, newest, names);
-          try {
-            store.set(`replies:${p.id}`, { c: p.comments, t: newest, a: [...names], at: Date.now() });
-          } catch (_) { /* storage full: the scan still counts for this page */ }
-          scheduleRender();
-        } catch (_) { /* leave activity = created */ }
-      }
-    };
-    await Promise.all(Array.from({ length: ACTIVITY_WORKERS }, worker));
-    s.scanned = true;
-    scheduleRender();
-    pruneReplyCache();
-  }
-
-  // Keep the MAX_CACHED_TOPICS most recently scanned topics.
-  function pruneReplyCache() {
-    const keys = Object.keys(localStorage).filter((k) => k.startsWith('poe2x:replies:'));
-    if (keys.length <= MAX_CACHED_TOPICS) return;
-    keys
-      .map((k) => [k, store.get(k.slice('poe2x:'.length), {}).at || 0])
-      .sort((a, b) => b[1] - a[1])
-      .slice(MAX_CACHED_TOPICS)
-      .forEach(([k]) => localStorage.removeItem(k));
+    render();
   }
 
   // ───────────────────────────── Topic list view ─────────────────────────────
   let state = null; // active list view: see build()
-  let renderTimer = 0;
-
-  // At most one redraw per 150 ms. Not pushed back by later calls: the reply scan calls this for every
-  // topic, which would otherwise hold off every redraw until it ends.
-  function scheduleRender() {
-    if (renderTimer) return;
-    renderTimer = setTimeout(() => { renderTimer = 0; render(); }, 150);
-  }
 
   const ICON = {
     star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>',
@@ -342,21 +335,18 @@
     const q = s.query.trim().toLowerCase();
     const span = (RANGES[prefs.range] || RANGES.all)[1];
     const isMe = nameMatcher();
-    const mine = (p) => isMe(p.author);
-    const replied = (p) => !!p.repliers && [...p.repliers].some(isMe);
-    const whoTest = { all: () => true, mine, replied, both: (p) => mine(p) || replied(p) }[s.who];
 
     return s.posts
       .filter((p) => !q || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q) || p.author.toLowerCase().includes(q))
-      .filter((p) => !span || Date.now() - p.activity < span)
-      .filter(whoTest)
+      .filter((p) => !span || Date.now() - (s.sort === 'activity' ? activity(p) : p.created) < span)
+      .filter((p) => !s.mine || isMe(p.author))
       .filter((p) => !s.unreadOnly || readState(p))
       .filter((p) => !s.starredOnly || stars.has(p.id))
       .filter((p) => !s.bugsOnly || isBug(p))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || SORTS[s.sort].cmp(a, b));
   }
 
-  function rowHtml(p, now, scanned) {
+  function rowHtml(p, now, lastReply) {
     const read = readState(p);
     const starred = stars.has(p.id);
     const badges =
@@ -374,9 +364,10 @@
       </span>
       <span class="poe2x-act">
         <span class="poe2x-replies">${p.comments ? `${p.comments} repl${p.comments === 1 ? 'y' : 'ies'}` : 'No replies'}${read === 'updated' ? `<span class="poe2x-delta">+${p.comments - seen[p.id]}</span>` : ''}</span>
-        ${p.comments && !p.repliers && !scanned // last reply time not known yet
-          ? '<span class="poe2x-when" title="Checking replies">last reply …</span>'
-          : `<span class="poe2x-when" title="${esc(new Date(p.activity).toLocaleString())}">${p.activity > p.created ? 'last reply' : 'posted'} ${ago(p.activity)}</span>`}
+        ${!lastReply || !p.comments ? '' : p.lastReply === undefined
+          ? '<span class="poe2x-when" title="Reading replies">last reply …</span>'
+          : p.lastReply === null ? '<span class="poe2x-when" title="Could not read the replies; asked again next time">last reply ?</span>'
+          : p.lastReply ?`<span class="poe2x-when" title="${esc(new Date(p.lastReply).toLocaleString())}">last reply ${ago(p.lastReply)}</span>` : ''}
       </span>
     </a>`;
   }
@@ -385,21 +376,19 @@
     if (!state || !state.el.isConnected) return;
     const s = state;
     renderCats(s);
-    s.who = s.mine && s.replied ? 'both' : s.mine ? 'mine' : s.replied ? 'replied' : 'all';
 
     const rows = visiblePosts(s);
     const now = Date.now();
     s.list.innerHTML =
-      rows.slice(0, s.shown).map((p) => rowHtml(p, now, s.scanned)).join('') ||
+      rows.map((p) => rowHtml(p, now, s.sort === 'activity')).join('') ||
       (s.loading
         ? '<span class="poe2x-skel"></span><span class="poe2x-skel"></span><span class="poe2x-skel"></span>'
         : `<div class="poe2x-empty"><b>No topics match</b>${s.posts.length ? 'Try loosening a filter.<br><button type="button" data-clear>Clear filters</button>' : 'Nothing here yet.'}</div>`);
 
-    const left = rows.length - s.shown;
-    s.more.hidden = left <= 0;
+    const left = (s.total ?? 0) - s.next[pageKind(s)];
+    s.more.hidden = s.loading || left <= 0;
     s.more.textContent = `Show more (${left} left)`;
-    const scanning = (s.who === 'replied' || s.who === 'both') && !s.scanned;
-    s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${scanning ? ' (scanning replies…)' : ''}`;
+    s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${s.readers ? ' · reading replies…' : ''}`;
 
     s.el.classList.toggle('compact', prefs.density === 'compact');
     const unread = s.posts.filter(readState).length;
@@ -407,7 +396,7 @@
     const n = (sel, v, hot) => { const e = s.el.querySelector(sel); e.textContent = v || ''; e.classList.toggle('hot', !!hot && v > 0); };
     n('[data-toggle="unread"] .poe2x-n', unread, true);
     n('[data-toggle="starred"] .poe2x-n', starred);
-    for (const [key, on] of [['unread', s.unreadOnly], ['starred', s.starredOnly], ['mine', s.mine], ['replied', s.replied]]) {
+    for (const [key, on] of [['unread', s.unreadOnly], ['starred', s.starredOnly], ['mine', s.mine]]) {
       const b = s.el.querySelector(`[data-toggle="${key}"]`);
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on);
@@ -428,7 +417,6 @@
             <button type="button" data-toggle="unread">Unread<span class="poe2x-n"></span></button>
             <button type="button" data-toggle="starred">Bookmarked<span class="poe2x-n"></span></button>
             <button type="button" data-toggle="mine">My posts</button>
-            <button type="button" data-toggle="replied">Replied to</button>
           </div>
         </nav>
       </aside>
@@ -452,7 +440,7 @@
             </details>
           </span>
         </div>
-        <div class="poe2x-head"><span></span><span>Topic</span><span>Activity</span></div>
+        <div class="poe2x-head"><span></span><span>Topic</span><span>Replies</span></div>
         <div class="poe2x-list"></div>
         <button type="button" class="poe2x-more" hidden></button>
       </div>
@@ -460,11 +448,16 @@
 
   function bindControls(s) {
     const { el } = s;
-    const update = () => { s.shown = PAGE_STEP; render(); }; // any filter change restarts paging
+    const update = () => render();
+    const more = () => loadMore(s, pageKind(s)).catch((err) => console.warn('[poe2x] could not load more topics:', err));
 
     s.tabs.addEventListener('click', (e) => {
       const b = e.target.closest('button');
-      if (b) { s.sort = b.dataset.sort; update(); }
+      if (!b) return;
+      s.sort = b.dataset.sort;
+      update();
+      if (!s.loading && !s.next[pageKind(s)]) more(); // Top's first page is only asked for when Top is opened
+      if (!s.loading && s.sort === 'activity') readReplies(s);
     });
     el.querySelector('.poe2x-search').addEventListener('input', (e) => { s.query = e.target.value; update(); });
     el.querySelector('.poe2x-font').addEventListener('change', onFontChange);
@@ -485,9 +478,9 @@
         e.preventDefault();
         s.bugsOnly = false;
       }
-      else if (toggle === 'mine' || toggle === 'replied') {
-        if (!s[toggle] && !myName() && !askName()) return;
-        s[toggle] = !s[toggle];
+      else if (toggle === 'mine') {
+        if (!s.mine && !myName() && !askName()) return;
+        s.mine = !s.mine;
       }
       else if (toggle === 'density') savePref('density', prefs.density === 'compact' ? 'comfy' : 'compact');
       else if (toggle === 'markread') markSeen(s.posts.map((p) => [p.id, p.comments]));
@@ -517,7 +510,7 @@
     };
     s.list.addEventListener('click', (e) => {
       if (!e.target.closest('[data-clear]')) return;
-      Object.assign(s, { query: '', mine: false, replied: false, unreadOnly: false, starredOnly: false, bugsOnly: false });
+      Object.assign(s, { query: '', mine: false, unreadOnly: false, starredOnly: false, bugsOnly: false });
       el.querySelector('.poe2x-search').value = '';
       savePref('range', 'all');
       el.querySelector('.poe2x-range').value = 'all';
@@ -525,7 +518,7 @@
     });
     s.list.addEventListener('click', onRowClick);
     s.list.addEventListener('auxclick', onRowClick);
-    s.more.addEventListener('click', () => { s.shown += PAGE_STEP; render(); });
+    s.more.addEventListener('click', more);
   }
 
   function build(r) {
@@ -541,15 +534,15 @@
       catInfo: {}, // category id -> { total }
       catList: siteCats(),
       query: '',
-      who: 'all',   // derived from mine/replied in render()
       mine: false,
-      replied: false,
       unreadOnly: false,
       starredOnly: false,
       bugsOnly: false,
-      shown: PAGE_STEP,
+      next: { new: 0, top: 0 }, // offset of the next page to load, per sort=new / sort=top
+      fetching: false,
+      replyQueue: [],         // topics whose newest reply Latest activity still has to read
+      readers: 0,             // Latest activity readers running
       loading: true,
-      scanned: false,
       el,
       cats: el.querySelector('.poe2x-cats'),
       heading: el.querySelector('.poe2x-title-h'),
@@ -584,14 +577,13 @@
     render();
 
     try {
-      ({ posts: s.posts, total: s.total } = await fetchPosts(r.tag));
+      await loadMore(s, pageKind(s));
       s.loading = false;
       const title = r.tag && s.posts.flatMap((p) => p.tags).find((t) => t.id === r.tag)?.title;
       if (title) s.heading.textContent = title;
       render();
       if (!s.catList.length) s.catList = await catsFromTags(s.posts);
       loadCatInfo(s, s.catList.map((c) => c.href.split('/')[2]));
-      loadActivity(s);
     } catch (err) {
       console.warn('[poe2x] failed, using native layout:', err);
       if (state === s) { failedPath = s.key; teardown(); } // fall back to the native feed
@@ -605,7 +597,7 @@
     const seg = m[1] || '';
     if (['post', 'search', 'new-post', 'edit-post'].includes(seg)) return null;
     if (seg === 'top' || seg === 'new') return { tag: '', sort: seg }; // the site's own sort routes
-    return { tag: seg, sort: 'activity' };
+    return { tag: seg, sort: 'new' };
   }
 
   // ───────────────────────────── Compact thread view ─────────────────────────────

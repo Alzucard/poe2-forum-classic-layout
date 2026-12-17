@@ -630,6 +630,101 @@
     btn.textContent = `Compact view: ${level}`;
   }
 
+  // Use the native setter + an input event so the site's framework registers the change.
+  function setInput(input, value) {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  // ───────────────────────────── Drafts ─────────────────────────────
+  // The forum forgets a half-written post or comment as soon as you leave its page or close the comment box.
+  // Keep what was typed (one draft per new-post type, per thread and per comment replied to), put it back
+  // into the empty form next time, and forget it once it is posted.
+  const DRAFT_DAYS = 30;
+  let draft = null;              // the form being kept: { key, editor, title, last }
+  let posted = null;             // key of the draft whose form was just submitted
+  const judged = new WeakSet();  // editors already looked at
+  function saveDraft(key, d) {
+    const all = store.get('drafts', {});
+    if (d) all[key] = { ...d, at: Date.now() }; else if (key in all) delete all[key]; else return;
+    store.set('drafts', all);
+  }
+  {
+    const all = store.get('drafts', {});
+    const old = Object.keys(all).filter((k) => Date.now() - all[k].at > DRAFT_DAYS * 864e5);
+    old.forEach((k) => delete all[k]);
+    if (old.length) store.set('drafts', all);
+  }
+  const isBlank = (editor) => !editor.textContent.trim() && !editor.querySelector('img');
+
+  function draftForm() {
+    // The forum shows the form at /community/new-post too, with no type in the address.
+    let m = sitePath().match(/^\/community\/new-post(?:\/([^/]+))?\/?$/);
+    if (m) {
+      const form = document.querySelector('.new-post-form__form');
+      return form && { key: 'post:' + (m[1] || ''), form, title: form.querySelector('.new-post-form__post-title input') };
+    }
+    m = sitePath().match(/^\/community\/post\/(\d+)/);
+    const form = m && document.querySelector('.comment-form__form');
+    if (!form) return null;
+    const replyTo = document.querySelector('.comment-form__reply-to-comment')?.id.match(/\d+/)?.[0];
+    return { key: `comment:${m[1]}` + (replyTo ? ':' + replyTo : ''), form };
+  }
+
+  function syncDraft() {
+    // The form went away after a submit (the new post opened, the comment box closed): it was posted.
+    if (posted && !document.querySelector('.new-post-form__form, .comment-form__form')) {
+      if (posted.startsWith('comment:') || /^\/community\/post\/\d+/.test(sitePath())) saveDraft(posted, null);
+      posted = null;
+    }
+    const f = draftForm();
+    const editor = f?.form.querySelector('.ProseMirror');
+    if (!editor) { draft = null; return; }
+    if (draft?.editor !== editor) {
+      draft = null;
+      if (judged.has(editor)) return;
+      judged.add(editor);
+      const filled = !isBlank(editor) || !!f.title?.value;
+      if (filled && !f.title) return; // a comment box that opens filled is editing a comment: not a draft
+      draft = { key: f.key, editor, title: f.title, last: '' };
+      const saved = store.get('drafts', {})[f.key];
+      if (saved && !filled) restoreDraft(draft, saved);
+    }
+    const d = { title: draft.title?.value || '', html: draft.editor.innerHTML };
+    const json = JSON.stringify(d);
+    if (json === draft.last) return;
+    draft.last = json;
+    saveDraft(draft.key, isBlank(draft.editor) ? null : d);
+  }
+
+  function restoreDraft(d, saved) {
+    if (d.title && saved.title) setInput(d.title, saved.title);
+    // Hand the text to the editor as a paste, so it keeps its formatting and the forum's form sees it.
+    const data = new DataTransfer();
+    data.setData('text/html', saved.html);
+    d.editor.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+
+    document.querySelector('.poe2x-draft-note')?.remove();
+    const note = Object.assign(document.createElement('div'), { className: 'poe2x-banner poe2x-draft-note' });
+    note.innerHTML = 'Draft restored. <button type="button">Discard</button>';
+    note.querySelector('button').addEventListener('click', () => {
+      d.editor.focus();
+      getSelection().selectAllChildren(d.editor);
+      document.execCommand('delete');
+      if (d.title) setInput(d.title, '');
+      saveDraft(d.key, null);
+      note.remove();
+    });
+    document.body.append(note);
+    setTimeout(() => note.remove(), 10000);
+  }
+
+  document.addEventListener('input', () => { if (draft) syncDraft(); }, true); // save each keystroke, not just every tick
+  document.addEventListener('submit', () => { if (draft) posted = draft.key; }, true);
+  document.addEventListener('click', (e) => {
+    if (e.target.closest?.('.comment-form__actions button[type=button]')) posted = null; // Cancel
+  }, true);
+
   // ───────────────────────────── Bug report starter ─────────────────────────────
   // Arriving from "+ Bug report": put "[Bug] " in the new-post title (once) and show a short hint.
   function syncNewPost() {
@@ -637,11 +732,7 @@
     const input = document.querySelector('.new-post-form__post-title input');
     if (!input) return; // form not rendered yet: try again next tick
     sessionStorage.removeItem(BUG_INTENT);
-    if (!input.value) {
-      // Use the native setter + an input event so the site's framework registers the change.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '[Bug] ');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    }
+    if (!input.value) setInput(input, '[Bug] ');
     const note = Object.assign(document.createElement('div'), {
       className: 'poe2x-banner',
       textContent: 'Bug report: keep the "[Bug]" prefix in the title so it shows up under Bug Reports.',
@@ -654,6 +745,7 @@
   // The site is a SPA, so poll the URL and (re)mount whichever view the current page needs.
   function tick() {
     syncThread();
+    syncDraft(); // before syncNewPost, so a "[Bug] " title alone doesn't count as something already typed
     syncNewPost();
     const r = route();
     if (!r) { teardown(); return; }

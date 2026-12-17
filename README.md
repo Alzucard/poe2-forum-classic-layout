@@ -76,6 +76,14 @@ A floating toggle on thread pages cycles through three levels:
 
 In extra compact, click a reply's line to fold the reply and its answers into one row. *Click to expand* opens it again. Folding is the forum's own feature, and the forum remembers what you folded.
 
+### Drafts
+
+The forum forgets what you typed as soon as you leave the page or close the comment box, for example with the browser's Back button. The extension keeps it:
+
+- **New posts** (title and text, one draft per post type), **comments on a thread** and **replies to a comment** (one draft each).
+- Coming back to an empty form puts the draft back, formatting included, with a *Draft restored* note and a **Discard** button.
+- A draft is deleted once it is posted. If posting fails it stays. Drafts you never come back to are dropped after 30 days.
+
 ### Look and feel
 
 - **Display menu:** compact or comfortable list density, and a font setting (system fonts) for the list and thread pages.
@@ -113,7 +121,7 @@ The extension isn't in the Chrome Web Store or on addons.mozilla.org; you instal
 
 - **No extension permissions**, no background script, and no analytics.
 - **Nothing leaves your browser** except the normal requests to pathofexile2.com.
-- **Settings, read state, bookmarks and last-reply times** live in the forum's `localStorage`, under keys starting with `poe2x:` (last-reply times are `poe2x:activity`). The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page describes the keys.
+- **Settings, read state, bookmarks, last-reply times and drafts** live in the forum's `localStorage`, under keys starting with `poe2x:` (last-reply times are `poe2x:activity`, drafts `poe2x:drafts`). The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page describes the keys.
 
 ## How it works
 

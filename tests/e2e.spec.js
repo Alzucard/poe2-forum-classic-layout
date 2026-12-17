@@ -638,6 +638,76 @@ test.describe('extension with a mocked forum API', () => {
     await expect(page.locator('#poe2x-root .poe2x-row.unread, #poe2x-root .poe2x-row.updated')).toHaveCount(0);
   });
 
+  // The new-post form needs a signed-in user; answering its tags request is enough to make the forum show it.
+  async function openNewPost(page, where = '/community/new-post/discussion') {
+    await page.route(/\/internal-api\/community\/tags\/assignable-to\//, (r) => r.fulfill({ json: { data: [] } }));
+    await page.goto(BASE + where, { waitUntil: 'domcontentloaded' });
+    await page.locator('.new-post-form .ProseMirror').waitFor({ timeout: 30_000 });
+  }
+  async function writeDraft(page) {
+    await page.locator('.new-post-form__post-title input').fill('Half-written idea');
+    await page.locator('.new-post-form .ProseMirror').click();
+    await page.keyboard.type('Plain and ');
+    await page.keyboard.press('Control+b');
+    await page.keyboard.type('bold');
+  }
+  // Leaves through the forum's own link (the site stays loaded) and comes back with the browser's Back button.
+  async function leaveAndComeBack(page) {
+    await page.getByRole('link', { name: 'Back to Forum' }).click();
+    await expect(page).toHaveURL(/\/community$/);
+    await page.goBack();
+    await page.locator('.new-post-form .ProseMirror').waitFor();
+  }
+
+  test('a half-written new post comes back after leaving the page', async ({ page }) => {
+    await openNewPost(page);
+    await writeDraft(page);
+    await leaveAndComeBack(page);
+    await expect(page.locator('.new-post-form__post-title input')).toHaveValue('Half-written idea');
+    await expect(page.locator('.new-post-form .ProseMirror')).toHaveText('Plain and bold');
+    await expect(page.locator('.new-post-form .ProseMirror strong')).toHaveText('bold');
+    await expect(page.locator('.poe2x-banner')).toContainText('Draft restored');
+  });
+
+  // Regression: the forum also shows the form at /community/new-post, with no type in the address, and nothing was saved there.
+  test('a new post without a type in its address comes back too', async ({ page }) => {
+    await openNewPost(page, '/community/new-post');
+    await writeDraft(page);
+    await leaveAndComeBack(page);
+    await expect(page.locator('.new-post-form__post-title input')).toHaveValue('Half-written idea');
+    await expect(page.locator('.new-post-form .ProseMirror strong')).toHaveText('bold');
+  });
+
+  test('Discard empties the restored draft for good', async ({ page }) => {
+    await openNewPost(page);
+    await writeDraft(page);
+    await leaveAndComeBack(page);
+    await page.locator('.poe2x-banner button').click();
+    await expect(page.locator('.new-post-form__post-title input')).toHaveValue('');
+    await expect(page.locator('.new-post-form .ProseMirror')).toHaveText('');
+    await page.reload();
+    await page.locator('.new-post-form .ProseMirror').waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    await expect(page.locator('.new-post-form__post-title input')).toHaveValue('');
+    await expect(page.locator('.poe2x-banner')).toHaveCount(0);
+  });
+
+  test('a draft outlives a refused submit and goes once the post is published', async ({ page }) => {
+    const drafts = () => page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('poe2x:drafts') || '{}')));
+    await openNewPost(page);
+    await writeDraft(page);
+    await expect.poll(drafts).toEqual(['post:discussion']);
+    // Signed out, the forum refuses the post (nothing is published) and stays on the form.
+    await page.locator('.new-post-form input[type=submit]').click();
+    await expect(page.locator('body')).toContainText('An error occurred');
+    await page.waitForTimeout(1000);
+    expect(await drafts()).toEqual(['post:discussion']);
+    // After a successful submit the forum opens the new post; do what its router does.
+    await page.locator('.new-post-form input[type=submit]').click();
+    await page.evaluate(() => { history.pushState(null, '', '/community/post/999999999'); dispatchEvent(new PopStateEvent('popstate')); });
+    await expect.poll(drafts).toEqual([]);
+  });
+
   test('Clear filters brings the topics back', async ({ page }) => {
     await mockForum(page);
     await openList(page, '/community');

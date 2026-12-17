@@ -303,6 +303,10 @@
   padding: 0.5rem 1rem; color: var(--text-1); background: rgba(15, 16, 18, 0.96);
   border: 1px solid var(--line-2); border-radius: 4px; font: 400 0.875rem var(--ui);
 }
+.poe2x-draft-note button {
+  margin-left: 0.75rem; padding: 0.1rem 0.6rem; color: inherit; background: none; font: inherit;
+  border: 1px solid var(--line-2); border-radius: 3px; cursor: pointer;
+}
 
 /* ───────────── Font setting (html.poe2x-custom-font, --poe2x-font set by the extension) ───────────── */
 .poe2x-custom-font .poe2-community,

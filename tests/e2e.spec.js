@@ -189,14 +189,15 @@ test.describe('extension', () => {
     await openList(page, '/community');
     const first = page.locator('.poe2x-row').first();
     const id = await first.getAttribute('data-id');
-    const q = (await first.locator('.poe2x-title-text').textContent()).trim().slice(0, 12);
+    // Trimmed again after cutting, like the filter does: a cut ending in a space ("Can we have ") matches more.
+    const q = (await first.locator('.poe2x-title-text').textContent()).trim().slice(0, 12).trim();
     expect(q).not.toBe('');
     await page.locator('.poe2x-search').fill(q);
     await expect(page.locator(`.poe2x-row[data-id="${id}"]`)).toBeVisible();
     // Every row left matches in its title, excerpt or author (what the filter searches).
     const rows = await page.locator('.poe2x-row').evaluateAll((els) => els.map((el) =>
       ['.poe2x-title-text', '.poe2x-excerpt', '.poe2x-author'].map((c) => el.querySelector(c).textContent).join(' ').toLowerCase()));
-    expect(rows.every((t) => t.includes(q.toLowerCase()))).toBe(true);
+    expect(rows.filter((t) => !t.includes(q.toLowerCase())), `rows without "${q}"`).toEqual([]);
     await page.locator('.poe2x-search').fill('zzzz-no-such-topic-zzzz');
     await expect(page.locator('.poe2x-row')).toHaveCount(0);
   });

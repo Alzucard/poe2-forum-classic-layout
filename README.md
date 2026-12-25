@@ -43,9 +43,11 @@ It works on the English forum and its language versions (`/de/community`, `/fr/c
 
 ### Topic list
 
-- **Tabs:** *New*, *Latest activity* (newest reply first, with each topic's last reply time), *Top* and *Most replies*. Pinned topics stay on top.
+- **Tabs:** *New*, *Latest activity* (newest reply first, with each topic's last reply time), *Hot* (the forum's own "Top" order, a mix of age and votes), *Top* (most votes) and *Most replies*. Pinned topics stay on top.
+- **Remembered topics:** the forum can't list its most-voted topics, so *Top* and *Most replies* also show the best topics your browser has loaded before. In a category, *Read older topics once* below the list looks through its older topics, at most 25 requests per click, and each topic is read only once.
 - **Topic rows** show the votes and the posting time next to the author, and the number of replies on the right.
-- **Filters:** a text filter and a time range (24h / week / month) above the list. On *Latest activity* the time range counts a topic's last reply.
+- **Search:** press Enter in the filter box to search the forum for those words, in the open category or everywhere on *All topics*. It finds whole words in titles and texts; put quotes around an exact phrase. Clear the box to get the list back.
+- **Filters:** a text filter (as you type) and a time range (24h / week / month) above the list. On *Latest activity* the time range counts a topic's last reply.
 - **Unread tracking and bookmarks**, stored in your browser only, plus *Mark all read*. Unread topics get a dot, and the bookmark and bug buttons appear when you hover over a topic.
 
 ### Side panel
@@ -121,11 +123,11 @@ The extension isn't in the Chrome Web Store or on addons.mozilla.org; you instal
 
 - **No extension permissions**, no background script, and no analytics.
 - **Nothing leaves your browser** except the normal requests to pathofexile2.com.
-- **Settings, read state, bookmarks, last-reply times and drafts** live in the forum's `localStorage`, under keys starting with `poe2x:` (last-reply times are `poe2x:activity`, drafts `poe2x:drafts`). The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page describes the keys.
+- **Settings, read state, bookmarks, last-reply times, remembered topics and drafts** live in the forum's `localStorage`, under keys starting with `poe2x:` (last-reply times are `poe2x:activity`, remembered topics `poe2x:topics` and `poe2x:older`, drafts `poe2x:drafts`). The wiki's [Settings and Data](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Settings-and-Data) page describes the keys.
 
 ## How it works
 
-The extension reads the forum's own `/internal-api/community/...` endpoints, the same ones the site uses, to load the topic list, 40 topics per request (the most the forum allows). A list asks for its first 40 newest topics when you open it, the next 40 each time you click *Show more*, and the most-voted topics only once you open *Top*, so opening a category costs one request instead of loading hundreds of topics up front. Opening a list reads no replies. The forum's topic list has no "last reply" time and the forum offers no sort by activity, so *Latest activity* asks for the newest page of replies of each loaded topic that has replies: usually one request per topic, made only while that tab is open. A topic's last reply time is remembered until its reply count changes, so coming back only asks about topics with new replies. If a topic has new replies but its newest page shows nothing newer than last time, the new reply answers an older comment, so the next pages are read until it turns up (at most 10 pages). A topic whose replies can't be read shows *last reply ?* and is asked again the next time.
+The extension reads the forum's own `/internal-api/community/...` endpoints, the same ones the site uses, to load the topic list, 40 topics per request (the most the forum allows). A list asks for its first 40 newest topics when you open it, the next 40 each time you click *Show more*, and the forum's *Top* list only once you open *Hot* or *Top*, so opening a category costs one request instead of loading hundreds of topics up front. On most category pages the forum has just loaded its Top list itself, and the extension reads that answer from the browser's cache instead of asking again. Opening a list reads no replies. The forum's topic list has no "last reply" time and the forum offers no sort by activity, so *Latest activity* asks for the newest page of replies of each loaded topic that has replies: usually one request per topic, made only while that tab is open. A topic's last reply time is remembered until its reply count changes, so coming back only asks about topics with new replies. If a topic has new replies but its newest page shows nothing newer than last time, the new reply answers an older comment, so the next pages are read until it turns up (at most 10 pages). A topic whose replies can't be read shows *last reply ?* and is asked again the next time.
 
 "My posts" needs your forum name (e.g. `Name#1234`): the extension reads it from the site header, or asks once.
 
@@ -133,12 +135,11 @@ Details are in the wiki's [How It Works](https://github.com/Alzucard/poe2-forum-
 
 ## Limits
 
-A list holds only the topics loaded so far: the 40 newest when you open it, 40 more with each *Show more*, and on *Top* the most-voted, 40 at a time. Category and *All topics* counts are the forum's real totals (a category's count can be up to 10 minutes old), but sorting, filters and views only see the loaded topics. Click *Show more* to look further back:
+A list holds only the topics loaded so far: the 40 newest when you open it, 40 more with each *Show more*, and on *Hot* and *Top* the forum's Top list, 40 at a time. Category and *All topics* counts are the forum's real totals (a category's count can be up to 10 minutes old), but sorting, filters and views only see the loaded topics. Click *Show more* to look further back:
 
 - **Latest activity** only re-orders the loaded topics: an older topic that just got a reply shows up only once *Show more* has loaded it. The first time a topic is read, a reply nested under an older comment of a topic with more than 30 comments can be missed.
-- **Most replies** can miss an older topic with many replies but few votes.
-- **Top with a time range** only ranks the loaded topics from that period.
-- **Text filter, Bug Reports and My posts** only search the loaded topics. The forum itself can't search titles.
+- **Top and Most replies** rank the loaded topics plus the remembered ones: up to 100 per category by votes and 100 by replies. An older topic your browser never loaded is missing until *Read older topics once* reaches it, and a remembered topic shows its votes and replies as last seen.
+- **Text filter, Bug Reports and My posts** only look through the loaded topics. Press Enter in the filter box to search the whole forum: one request per search, 40 results at a time.
 
 See [Limits](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Limits) and [Forum Quirks](https://github.com/Alzucard/poe2-forum-classic-layout/wiki/Forum-Quirks). One forum bug worth knowing: *Show more comments…* under some replies leads nowhere, with or without this extension.
 

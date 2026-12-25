@@ -74,6 +74,18 @@ test.describe('forum contract (what the extension depends on)', () => {
     expect(typeof p.tags[0].title).toBe('string');
   });
 
+  // Enter in the filter box uses it.
+  test('search finds words in titles and texts', async ({ page }) => {
+    await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
+    const { status, json } = await getJson(page, '/internal-api/community/posts?limit=5&offset=0&q=crash&tags[]=feedback');
+    expect(status).toBe(200);
+    expect(json.meta.pagination.total).toBeGreaterThan(0);
+    for (const p of json.data) {
+      expect((p.title + JSON.stringify(p.content)).toLowerCase()).toContain('crash');
+      expect(p.tags.map((t) => t.id)).toContain('feedback');
+    }
+  });
+
   // Latest activity reads the newest page of each topic's replies.
   test('comments endpoint keeps its shape', async ({ page }) => {
     await page.goto(BASE + '/community', { waitUntil: 'domcontentloaded' });
@@ -183,6 +195,43 @@ test.describe('extension', () => {
     );
     const votes = rows.filter((r) => !r.pinned).map((r) => r.votes);
     expect(votes).toEqual([...votes].sort((a, b) => b - a));
+  });
+
+  // The forum's category page loads its Top list itself; Hot reads that answer from the browser's cache.
+  test('Hot on a category page shows the forum\'s own Top list without another request', async ({ page }) => {
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Network.enable');
+    const reads = []; // answers for the first page of the Top list: 'network' or 'cache'
+    cdp.on('Network.responseReceived', ({ response }) => {
+      if (/\/posts\?limit=40&offset=0&sort=top&tags\[\]=discussion$/.test(response.url)) reads.push(response.fromDiskCache ? 'cache' : 'network');
+    });
+    await openList(page, '/community/discussion');
+    await page.waitForLoadState('networkidle');
+    expect(reads, 'the page\'s own request').toContain('network');
+    reads.length = 0;
+    await page.locator('.poe2x-tabs button[data-sort="hot"]').click();
+    await expect.poll(() => reads).toEqual(['cache']);
+  });
+
+  // Regression: the forum's "All" card links to its Top list, not to a category. It was listed as a category with
+  // 0 topics, and the page it opens never got the extension's list.
+  test('the forum\'s "All" page gets the list, and is not a category', async ({ page }) => {
+    const asked = [];
+    page.on('request', (req) => { if (/tags\[\]=top$/.test(req.url())) asked.push(req.url()); });
+    await openList(page, '/community');
+    const all = page.locator('#poe2x-root .poe2x-cat[href="/community/top"]');
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"] .poe2x-cat-count')).not.toBeEmpty();
+    await expect(all).toHaveCount(0);
+    // A list remembered by an earlier version still has it.
+    await page.evaluate(() => localStorage.setItem('poe2x:cats', JSON.stringify([
+      { href: '/community/discussion', title: 'Discussion', description: '' }, { href: '/community/top', title: 'All', description: '' }])));
+    await openList(page, '/community/top');
+    await expect(page.locator('.poe2x-tabs button[data-sort="hot"]')).toHaveClass(/active/);
+    await expect(page.locator('.feed.home__content')).toBeHidden(); // the forum's own feed
+    await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"]')).toHaveCount(1);
+    await expect(all).toHaveCount(0);
+    await page.waitForLoadState('networkidle');
+    expect(asked).toEqual([]);
   });
 
   test('filter box narrows the list', async ({ page }) => {
@@ -350,10 +399,21 @@ test.describe('extension with a mocked forum API', () => {
       sessionStorage.setItem('mock-seeded', '1');
       for (const [k, v] of Object.entries(items)) localStorage.setItem(k, JSON.stringify(v));
     }, storage);
+    // The forum's category pages ask for sort=top (since December 2026), exactly like the extension's Top tab.
+    // Blank the sort in the page's own requests to tell them apart; the extension fetches from its isolated world.
+    await page.addInitScript(() => {
+      const realFetch = window.fetch;
+      window.fetch = (input, init) => {
+        const url = String(input?.url || input);
+        if (!/\/internal-api\/community\/posts\?.*\bsort=top\b/.test(url)) return realFetch(input, init);
+        const blank = url.replace('sort=top', 'sort=');
+        return realFetch(input instanceof Request ? new Request(blank, input) : blank, init);
+      };
+    });
     await page.route(/\/internal-api\/community\/posts/, (route) => {
       const url = new URL(route.request().url());
       const offset = +(url.searchParams.get('offset') || 0);
-      // The forum's own feed (sort= empty) gets real data: with mocked posts its category page shows
+      // The forum's own feed (sort blanked above) gets real data: with mocked posts its category page shows
       // "Unsupported template type" instead of a list. The extension's requests use sort=new or sort=top.
       const sort = url.searchParams.get('sort');
       if (sort !== 'new' && sort !== 'top') return route.continue();
@@ -496,6 +556,66 @@ test.describe('extension with a mocked forum API', () => {
     await page.locator('#poe2x-root .poe2x-more').click();
     await expect(row(page, 1040)).toBeVisible();
     expect(asked()).toEqual(['new 0', 'top 0', 'top 40']);
+  });
+
+  // The forum's Top list mixes age and votes (since December 2026): Hot keeps its order, Top sorts by votes.
+  test('Hot keeps the forum\'s order, and Top reuses its topics', async ({ page }) => {
+    await mockForum(page);
+    let asked = 0;
+    const hot = [post(2, 'Fresh', 'feedback', { min: 5 }), post(4, 'Older, more votes', 'feedback', { min: 900, votes: 7 }), post(3, 'Most votes', 'feedback', { min: 300, votes: 9 })];
+    await page.route(/\/posts\?limit=40&offset=0&sort=top&tags\[\]=feedback$/, (route) => {
+      asked++;
+      return route.fulfill({ json: { data: hot, meta: { pagination: { total: 3 } } } });
+    });
+    await openList(page, '/community/feedback');
+    const ids = () => page.locator('#poe2x-root .poe2x-row').evaluateAll((els) => els.map((el) => el.dataset.id));
+    await page.locator('.poe2x-tabs button[data-sort="hot"]').click();
+    await expect.poll(ids).toEqual(['2', '4', '3']);
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    await expect.poll(ids).toEqual(['3', '4', '2']);
+    expect(asked).toBe(1);
+  });
+
+  test('Top and Most replies remember topics from earlier visits', async ({ page }) => {
+    await mockForum(page, {}, [post(4, 'Old favourite', 'feedback', { min: 9000, votes: 491, comments: 300 })]);
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    await expect(row(page, 4)).toBeVisible();
+    // Next visit: the forum's Top list no longer has the topic.
+    await page.route(/&sort=top&tags/, (route) => route.fulfill({ json: { data: [], meta: { pagination: { total: 2 } } } }));
+    await openList(page, '/community/feedback');
+    await expect(row(page, 4)).toHaveCount(0); // New lists only what was loaded now
+    for (const sort of ['top', 'replies']) {
+      await page.locator(`.poe2x-tabs button[data-sort="${sort}"]`).click();
+      await expect(page.locator('#poe2x-root .poe2x-row').first()).toHaveAttribute('data-id', '4');
+    }
+    await openList(page, '/community/discussion'); // another category doesn't show it
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    await expect(row(page, 1)).toBeVisible();
+    await expect(row(page, 4)).toHaveCount(0);
+  });
+
+  test('older topics are read once, on request, and remembered', async ({ page }) => {
+    await mockForum(page);
+    const asked = await manyTopics(page);
+    await page.route(/&sort=top&tags/, (route) => route.fulfill({ json: { data: [], meta: { pagination: { total: 100 } } } }));
+    const older = page.locator('#poe2x-root .poe2x-older');
+    const top = page.locator('.poe2x-tabs button[data-sort="top"]');
+    const first = page.locator('#poe2x-root .poe2x-row').first();
+    await openList(page, '/community/feedback');
+    await expect(older).toBeHidden();
+    await top.click();
+    await expect(first).toHaveAttribute('data-id', '1039'); // the most votes among the newest 40
+    await expect(older).toHaveText('Read 60 older topics once (2 requests)');
+    await older.click();
+    await expect(first).toHaveAttribute('data-id', '1099');
+    await expect(older).toBeHidden();
+    expect(asked()).toEqual(['new 0', 'new 40', 'new 80']);
+    await openList(page, '/community/feedback');
+    await top.click();
+    await expect(first).toHaveAttribute('data-id', '1099');
+    await expect(older).toBeHidden();
+    expect(asked()).toEqual(['new 0']);
   });
 
   // Regression: Top opened while another page was loading never asked for the most-voted topics.
@@ -707,6 +827,66 @@ test.describe('extension with a mocked forum API', () => {
     await page.locator('.new-post-form input[type=submit]').click();
     await page.evaluate(() => { history.pushState(null, '', '/community/post/999999999'); dispatchEvent(new PopStateEvent('popstate')); });
     await expect.poll(drafts).toEqual([]);
+  });
+
+  test('Enter in the filter box searches the forum', async ({ page }) => {
+    await mockForum(page);
+    // The words are in none of the titles or excerpts: the forum also searches the rest of a topic's text.
+    const found = Array.from({ length: 45 }, (_, i) => post(2000 + i, `Found ${i}`, 'feedback', { min: 9000 + i, comments: 3 }));
+    const asked = [];
+    await page.route(/\/posts\?.*&q=/, (route) => {
+      const q = new URL(route.request().url()).searchParams;
+      asked.push(`${q.get('q')} ${q.get('offset')} ${q.get('tags[]')}`);
+      return route.fulfill({ json: { data: found.slice(+q.get('offset'), +q.get('offset') + 40), meta: { pagination: { total: 45 } } } });
+    });
+    let commentReads = 0;
+    await page.route(/\/posts\/\d+\/comments\?/, (route) => {
+      if (/\/posts\/2\d{3}\//.test(route.request().url())) commentReads++;
+      return route.fulfill({ json: { data: [], meta: { pagination: { total: 0 } } } });
+    });
+    await openList(page, '/community/feedback');
+    const rows = page.locator('#poe2x-root .poe2x-row');
+    const box = page.locator('.poe2x-search');
+    await box.fill('crash & burn');
+    await expect(rows).toHaveCount(0);
+    expect(asked).toEqual([]); // typing only filters
+    await box.press('Enter');
+    await expect(rows).toHaveCount(40);
+    await box.press('Enter'); // the same words again ask for nothing
+    // Opening Top during a search loads the forum's Top list, not more results.
+    const topList = page.waitForRequest(/&sort=top&tags/, { timeout: 5000 });
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    await topList;
+    await expect(rows).toHaveCount(40);
+    const more = page.locator('#poe2x-root .poe2x-more');
+    await expect(more).toHaveText('Show more (5 left)');
+    await more.click();
+    await expect(rows).toHaveCount(45);
+    await expect(more).toBeHidden();
+    expect(asked).toEqual(['crash & burn 0 feedback', 'crash & burn 40 feedback']);
+    // Latest activity doesn't read the replies of everything found.
+    await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
+    await expect(rows).toHaveCount(45);
+    await page.waitForLoadState('networkidle');
+    expect(commentReads).toBe(0);
+    await expect(row(page, 2000).locator('.poe2x-when')).toHaveCount(0);
+    await box.fill('');
+    await expect(rows).toHaveCount(2); // back to the category's own topics
+  });
+
+  test('a failed forum search says so and can be repeated', async ({ page }) => {
+    await mockForum(page);
+    let fail = true;
+    await page.route(/\/posts\?.*&q=/, (route) => (fail
+      ? route.fulfill({ status: 500, json: {} })
+      : route.fulfill({ json: { data: [post(9, 'Found', 'feedback')], meta: { pagination: { total: 1 } } } })));
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-search').fill('something else');
+    await page.locator('.poe2x-search').press('Enter');
+    await expect(page.locator('.poe2x-count')).toHaveText('0 topics · forum search failed');
+    fail = false;
+    await page.locator('.poe2x-search').press('Enter');
+    await expect(row(page, 9)).toBeVisible();
   });
 
   test('Clear filters brings the topics back', async ({ page }) => {

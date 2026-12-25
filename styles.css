@@ -219,7 +219,13 @@
   background: var(--bg); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px;
 }
 .poe2x-more:hover { color: var(--text-1); background: var(--hover); }
-.poe2x-more[hidden] { display: none; }
+.poe2x-more[hidden], .poe2x-older[hidden] { display: none; }
+.poe2x-older {
+  display: block; margin: 0.75rem auto 0; padding: 0.375rem 0.75rem; cursor: pointer; color: var(--text-2); font: inherit;
+  background: none; border: 1px solid var(--line); border-radius: 6px;
+}
+.poe2x-older:hover { color: var(--text-1); background: var(--hover); }
+.poe2x-older:disabled { cursor: default; }
 
 /* Compact density */
 #poe2x-root.compact .poe2x-excerpt, #poe2x-root.compact .poe2x-avatar { display: none; }

@@ -16,10 +16,13 @@
   const REPLY_WORKERS = 4;     // topics whose replies Latest activity reads at once
   const MAX_COMMENT_PAGES = 10; // pages of 30 top-level comments Latest activity reads at most for one topic
   const MAX_CACHED_TOPICS = 1000; // last-reply times kept in localStorage
+  const KEEP_TOPICS = 100;     // topics remembered per category: this many by votes and as many by replies
+  const OLDER_PAGES = 25;      // requests one click on "Read older topics" makes at most
 
   const SORTS = {
     new: { label: 'New', cmp: (a, b) => b.created - a.created },
     activity: { label: 'Latest activity', cmp: (a, b) => activity(b) - activity(a) },
+    hot: { label: 'Hot', cmp: (a, b) => (a.hot ?? 1e9) - (b.hot ?? 1e9) || b.created - a.created }, // the forum's own "Top" order
     top: { label: 'Top', cmp: (a, b) => b.votes - a.votes || b.created - a.created },
     replies: { label: 'Most replies', cmp: (a, b) => b.comments - a.comments || b.created - a.created },
   };
@@ -125,25 +128,109 @@
   }
 
   // ───────────────────────────── Data ─────────────────────────────
-  // One page of a list: sort=new (newest first) or sort=top (most votes first), plus the list's real topic count.
-  // (The forum's default order starts with the oldest topics.)
-  async function fetchPage(tag, sort, offset) {
-    const query = `limit=${FETCH_PAGE}&offset=${offset}&sort=${sort}` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
-    const res = await fetch(`${API}/posts?${query}`, { credentials: 'same-origin' });
+  // One page of a list: sort=new (newest first) or sort=top (the forum's mix of age and votes), plus the list's
+  // real topic count. The forum has no other order. (Its default order starts with the oldest topics.)
+  // With search words instead of a sort: the topics containing all of them.
+  async function fetchPage(tag, sort, offset, words) {
+    const query = `limit=${FETCH_PAGE}&offset=${offset}&${words ? `q=${encodeURIComponent(words)}` : `sort=${sort}`}` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
+    const url = `${API}/posts?${query}`;
+    // The forum's category page asks for the first top page itself: read that answer from the browser's cache.
+    // Only one downloaded recently (transferSize is 0 for cache reads), or it could be days old.
+    const recent = sort === 'top' && performance.getEntriesByName(new URL(url, location.href).href)
+      .some((e) => e.transferSize && performance.now() - e.responseEnd < TOTALS_MS);
+    const res = await fetch(url, { credentials: 'same-origin', cache: recent ? 'force-cache' : 'default' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
-    return { posts: (json.data || []).map(toPost), total: json.meta?.pagination?.total ?? 0 };
+    const posts = (json.data || []).map(toPost);
+    remember(posts);
+    return { posts, total: json.meta?.pagination?.total ?? 0 };
   }
 
-  // Next page of the newest or the most-voted topics, added to the list. Top's pages can hold older topics.
-  const pageKind = (s) => (s.sort === 'top' ? 'top' : 'new');
+  // The forum can't list the most-voted topics, so the best of every page ever loaded are kept in localStorage
+  // for Top and Most replies. Votes and replies are as last seen.
+  let topics = store.get('topics', {}); // topic id -> topic
+  function remember(posts) {
+    const all = { ...store.get('topics', {}) }; // re-read: another tab may have saved meanwhile
+    for (const p of posts) all[p.id] = { ...p };
+    const byCat = new Map();
+    for (const p of Object.values(all)) {
+      const cat = p.tags[0]?.id;
+      if (!byCat.has(cat)) byCat.set(cat, []);
+      byCat.get(cat).push(p);
+    }
+    topics = {};
+    for (const list of byCat.values()) {
+      for (const key of ['votes', 'comments']) {
+        for (const p of list.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, KEEP_TOPICS)) topics[p.id] = p;
+      }
+    }
+    try { store.set('topics', topics); } catch (_) { /* storage full: remembered until the page closes */ }
+  }
+
+  // Remembered topics this list hasn't loaded (their pin may be long gone).
+  function remembered(s) {
+    const loaded = new Set(s.posts.map((p) => p.id));
+    return Object.values(topics)
+      .filter((p) => !loaded.has(p.id) && (!s.tag || p.tags.some((t) => t.id === s.tag)))
+      .map((p) => ({ ...p, pinned: false }));
+  }
+
+  // How many of a category's oldest topics were never read. Kept in localStorage, so each is read once.
+  const unreadOlder = (s) => Math.max(0, Math.min(store.get('older', {})[s.tag] ?? Infinity, (s.total ?? 0) - s.next.new));
+
+  // "Read older topics": one page after the other, only when clicked, continuing where the last click stopped.
+  async function readOlder(s) {
+    if (s.older) return;
+    let left = unreadOlder(s);
+    const pages = Math.min(OLDER_PAGES, Math.ceil(left / FETCH_PAGE));
+    try {
+      for (let i = 1; i <= pages && state === s; i++) {
+        s.older = `Reading older topics… ${i} of ${pages}`;
+        render();
+        const { total } = await fetchPage(s.tag, 'new', s.total - left);
+        s.total = total; // topics posted meanwhile push the older ones back
+        left = Math.max(0, left - FETCH_PAGE);
+        store.set('older', { ...store.get('older', {}), [s.tag]: left });
+      }
+    } finally {
+      s.older = '';
+      render();
+    }
+  }
+
+  // Enter in the filter box: the forum's own search (whole words in titles and texts), a page at a time.
+  // Results stay out of s.posts, so they are gone with the words and Latest activity doesn't read their replies.
+  const activeSearch = (s) => (s.search && s.search.words === s.query.trim() ? s.search : null);
+  async function searchForum(s) {
+    const words = s.query.trim();
+    if (!words) return;
+    const r = activeSearch(s) || (s.search = { words, posts: [], next: 0, total: 0, status: '' });
+    if (r.status === 'searching the forum…') return;
+    r.status = 'searching the forum…';
+    render();
+    try {
+      const { posts, total } = await fetchPage(s.tag, '', r.next, words);
+      r.posts.push(...posts.map((p) => ({ ...p, lastReply: 0 }))); // 0: no last-reply time shown
+      r.next += FETCH_PAGE;
+      r.total = total;
+      r.status = `${total} found on the forum`;
+    } catch (err) {
+      console.warn('[poe2x] search failed:', err);
+      r.status = 'forum search failed';
+    }
+    render();
+  }
+
+  // Next page of the newest topics or of the forum's Top list, added to the list. Top's pages can hold older topics.
+  const pageKind = (s) => (s.sort === 'top' || s.sort === 'hot' ? 'top' : 'new');
   async function loadMore(s, kind) {
     if (s.fetching) return;
     s.fetching = true;
     try {
       const { posts, total } = await fetchPage(s.tag, kind, s.next[kind]);
       if (state !== s) return;
-      const have = new Set(s.posts.map((p) => p.id));
+      const have = new Map(s.posts.map((p) => [p.id, p]));
+      if (kind === 'top') posts.forEach((p, i) => { (have.get(p.id) || p).hot = s.next.top + i; });
       s.posts.push(...posts.filter((p) => !have.has(p.id)));
       s.next[kind] += FETCH_PAGE;
       s.total = total;
@@ -276,8 +363,11 @@
   // Category list in the side panel. The landing page has the site's own category cards;
   // other list pages use the copy remembered from the last landing-page visit.
   function siteCats() {
-    const links = [...document.querySelectorAll('.category-overview a.category-link')];
-    if (!links.length) return store.get('cats', []);
+    // The forum's "All" card opens its Top list; it's no category.
+    const isCat = (href) => !/^\/community\/(top|new)$/.test(href);
+    const links = [...document.querySelectorAll('.category-overview a.category-link')]
+      .filter((a) => isCat(a.getAttribute('href').replace(LANG_RE, '')));
+    if (!links.length) return store.get('cats', []).filter((c) => isCat(c.href));
     const cats = links.map((a) => {
       const href = a.getAttribute('href').replace(LANG_RE, ''); // stored without the language prefix
       return {
@@ -322,7 +412,7 @@
     const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" data-toggle="all" href="${lang()}/community">
           <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.total ?? ''}</span>
         </a>`;
-    // The forum can't search titles, so the count covers this list's loaded topics (what the filter shows).
+    // The forum can't list topics by title, so the count covers this list's loaded topics (what the filter shows).
     const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#" role="button" aria-pressed="${s.bugsOnly}"
           title="Topics titled [Bug] or labeled as a bug (added by this extension), among the ${s.posts.length} loaded topics of this list">
           <span class="poe2x-cat-name"><span class="poe2x-cat-glyph">${ICON.bug}</span>Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
@@ -336,8 +426,15 @@
     const span = (RANGES[prefs.range] || RANGES.all)[1];
     const isMe = nameMatcher();
 
-    return s.posts
-      .filter((p) => !q || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q) || p.author.toLowerCase().includes(q))
+    const search = activeSearch(s);
+    const found = new Set(search?.posts.map((p) => p.id));
+    const loaded = new Set(s.posts.map((p) => p.id));
+    return [
+      ...s.posts,
+      ...(search?.posts || []).filter((p) => !loaded.has(p.id)),
+      ...(s.sort === 'top' || s.sort === 'replies' ? remembered(s).filter((p) => !found.has(p.id)) : []),
+    ]
+      .filter((p) => !q || found.has(p.id) || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q) || p.author.toLowerCase().includes(q))
       .filter((p) => !span || Date.now() - (s.sort === 'activity' ? activity(p) : p.created) < span)
       .filter((p) => !s.mine || isMe(p.author))
       .filter((p) => !s.unreadOnly || readState(p))
@@ -383,12 +480,19 @@
       rows.map((p) => rowHtml(p, now, s.sort === 'activity')).join('') ||
       (s.loading
         ? '<span class="poe2x-skel"></span><span class="poe2x-skel"></span><span class="poe2x-skel"></span>'
-        : `<div class="poe2x-empty"><b>No topics match</b>${s.posts.length ? 'Try loosening a filter.<br><button type="button" data-clear>Clear filters</button>' : 'Nothing here yet.'}</div>`);
+        : `<div class="poe2x-empty"><b>No topics match</b>${s.posts.length ? 'Try loosening a filter, or press Enter in the filter box to search the forum.<br><button type="button" data-clear>Clear filters</button>' : 'Nothing here yet.'}</div>`);
 
-    const left = (s.total ?? 0) - s.next[pageKind(s)];
+    const search = activeSearch(s);
+    const left = search ? search.total - search.next : (s.total ?? 0) - s.next[pageKind(s)];
     s.more.hidden = s.loading || left <= 0;
     s.more.textContent = `Show more (${left} left)`;
-    s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${s.readers ? ' · reading replies…' : ''}`;
+    const older = unreadOlder(s);
+    const pages = Math.min(OLDER_PAGES, Math.ceil(older / FETCH_PAGE));
+    s.olderBtn.hidden = s.loading || !s.tag || !older || (s.sort !== 'top' && s.sort !== 'replies');
+    s.olderBtn.disabled = !!s.older;
+    s.olderBtn.textContent = s.older
+      || `Read ${Math.min(older, pages * FETCH_PAGE)} older topics once (${pages} request${pages === 1 ? '' : 's'})`;
+    s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${s.readers ? ' · reading replies…' : ''}${search ? ` · ${search.status}` : ''}`;
 
     s.el.classList.toggle('compact', prefs.density === 'compact');
     const unread = s.posts.filter(readState).length;
@@ -429,7 +533,7 @@
           <div class="poe2x-tabs">${Object.entries(SORTS).map(([k, v]) => `<button type="button" data-sort="${k}">${v.label}</button>`).join('')}</div>
           <span class="poe2x-tools">
             <select class="poe2x-range" title="Time range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
-            <input class="poe2x-search" type="search" placeholder="Filter topics…" />
+            <input class="poe2x-search" type="search" placeholder="Filter, Enter to search" title="Filters the loaded topics as you type. Enter searches ${r.tag ? 'this category' : 'the whole forum'} for whole words; use quotes for an exact phrase." />
             <button type="button" data-toggle="markread" class="poe2x-markread">Mark all read</button>
             <details class="poe2x-display">
               <summary>Display</summary>
@@ -443,23 +547,27 @@
         <div class="poe2x-head"><span></span><span>Topic</span><span>Replies</span></div>
         <div class="poe2x-list"></div>
         <button type="button" class="poe2x-more" hidden></button>
+        <button type="button" class="poe2x-older" title="Finds older topics with many votes or replies and remembers them in this browser" hidden></button>
       </div>
     </div>`;
 
   function bindControls(s) {
     const { el } = s;
     const update = () => render();
-    const more = () => loadMore(s, pageKind(s)).catch((err) => console.warn('[poe2x] could not load more topics:', err));
+    const nextPage = () => loadMore(s, pageKind(s)).catch((err) => console.warn('[poe2x] could not load more topics:', err));
 
     s.tabs.addEventListener('click', (e) => {
       const b = e.target.closest('button');
       if (!b) return;
       s.sort = b.dataset.sort;
       update();
-      if (!s.loading && !s.next[pageKind(s)]) more(); // Top's first page is only asked for when Top is opened
+      if (!s.loading && !s.next[pageKind(s)]) nextPage(); // the forum's Top list is only asked for when Hot or Top is opened
       if (!s.loading && s.sort === 'activity') readReplies(s);
     });
     el.querySelector('.poe2x-search').addEventListener('input', (e) => { s.query = e.target.value; update(); });
+    el.querySelector('.poe2x-search').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !activeSearch(s)?.next) searchForum(s); // next: these words were already searched
+    });
     el.querySelector('.poe2x-font').addEventListener('change', onFontChange);
     const display = el.querySelector('.poe2x-display');
     el.addEventListener('click', (e) => { if (!display.contains(e.target)) display.open = false; });
@@ -518,7 +626,8 @@
     });
     s.list.addEventListener('click', onRowClick);
     s.list.addEventListener('auxclick', onRowClick);
-    s.more.addEventListener('click', more);
+    s.more.addEventListener('click', () => (activeSearch(s) ? searchForum(s) : nextPage()));
+    s.olderBtn.addEventListener('click', () => readOlder(s).catch((err) => console.warn('[poe2x] could not read older topics:', err)));
   }
 
   function build(r) {
@@ -530,16 +639,18 @@
       tag: r.tag,
       sort: r.sort,
       posts: [],
-      total: undefined, // real topic count of this list (posts holds only the newest and most-voted topics)
+      total: undefined, // real topic count of this list (posts holds only the pages loaded so far)
       catInfo: {}, // category id -> { total }
       catList: siteCats(),
       query: '',
+      search: null,           // forum search: { words, posts, next, total, status }
       mine: false,
       unreadOnly: false,
       starredOnly: false,
       bugsOnly: false,
       next: { new: 0, top: 0 }, // offset of the next page to load, per sort=new / sort=top
       fetching: false,
+      older: '',              // progress text while older topics are being read
       replyQueue: [],         // topics whose newest reply Latest activity still has to read
       readers: 0,             // Latest activity readers running
       loading: true,
@@ -548,6 +659,7 @@
       heading: el.querySelector('.poe2x-title-h'),
       list: el.querySelector('.poe2x-list'),
       more: el.querySelector('.poe2x-more'),
+      olderBtn: el.querySelector('.poe2x-older'),
       count: el.querySelector('.poe2x-count'),
       tabs: el.querySelector('.poe2x-tabs'),
     };
@@ -566,7 +678,8 @@
   async function mount(r) {
     const host = document.querySelector('.poe2-community .home');
     // SPA not rendered yet (the landing page also needs the category cards): retry next tick.
-    if (!host || (!r.tag && !host.querySelector('.category-link'))) return;
+    const landing = /^\/community\/?$/.test(sitePath());
+    if (!host || (landing && !host.querySelector('.category-link'))) return;
 
     const s = build(r);
     state = s;
@@ -596,7 +709,7 @@
     if (!m) return null;
     const seg = m[1] || '';
     if (['post', 'search', 'new-post', 'edit-post'].includes(seg)) return null;
-    if (seg === 'top' || seg === 'new') return { tag: '', sort: seg }; // the site's own sort routes
+    if (seg === 'top' || seg === 'new') return { tag: '', sort: seg === 'top' ? 'hot' : seg }; // the site's own sort routes
     return { tag: seg, sort: 'new' };
   }
 

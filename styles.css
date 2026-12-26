@@ -63,7 +63,7 @@
 /* the site's headings: a gradient over the letters */
 .poe2x-title-h {
   margin: 0; font: 600 26px/1.2 var(--head);
-  color: transparent; background: linear-gradient(#837053, #dac18e) text; filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.6));
+  color: transparent; background: linear-gradient(#837053, #dac18e); -webkit-background-clip: text; filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.6));
 }
 .poe2x-title-h::first-letter { text-transform: uppercase; }
 .poe2x-count { align-self: flex-end; margin: 0 auto 0.375rem 0.25rem; font-size: 12px; color: var(--text-2); text-shadow: 0 0 3px #000; }

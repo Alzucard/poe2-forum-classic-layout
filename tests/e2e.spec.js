@@ -126,7 +126,7 @@ test.describe('extension', () => {
   test('landing page: category index and topic list', async ({ page }) => {
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-cat').first()).toBeVisible();
-    await expect(page.locator('#poe2x-root .poe2x-created').first()).toContainText(/created .+ ago|created just now/);
+    await expect(page.locator('#poe2x-root .poe2x-created').first()).toHaveText(/^(.+ ago|just now)$/);
     await expect(page.locator('#poe2x-root .poe2x-newthread')).toHaveAttribute('href', '/community/new-post');
     await expect(page.locator('.feed.home__content')).toBeHidden(); // native feed replaced
   });
@@ -437,7 +437,7 @@ test.describe('extension with a mocked forum API', () => {
     await page.route(/\/comments\?/, (route) => { commentRequests++; return route.fallback(); });
     for (const path of ['/community', '/community/discussion']) {
       await openList(page, path);
-      await expect(row(page, 1).locator('.poe2x-replies')).toHaveText('41 replies');
+      await expect(row(page, 1).locator('.poe2x-replies')).toHaveText('41');
       await page.waitForLoadState('networkidle'); // a reply scan would have started by now
     }
     expect(commentRequests).toBe(0);
@@ -461,8 +461,8 @@ test.describe('extension with a mocked forum API', () => {
 
     const ids = () => page.locator('#poe2x-root .poe2x-row').evaluateAll((els) => els.map((el) => el.dataset.id));
     await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
-    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
-    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('last reply 4h ago');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('2m ago');
+    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('4h ago');
     expect(await ids()).toEqual(['1', '2', '3']); // topic 2: posted 5 minutes ago, no replies
     expect(asked.sort()).toEqual(['1', '3']);
 
@@ -470,7 +470,7 @@ test.describe('extension with a mocked forum API', () => {
     await openList(page, '/community');
     await page.waitForLoadState('networkidle'); // the forum can replace the page once on load, which rebuilds the list
     await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
-    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('2m ago');
     expect(await ids()).toEqual(['1', '2', '3']);
     expect(asked.sort()).toEqual(['1', '3']);
   });
@@ -485,7 +485,7 @@ test.describe('extension with a mocked forum API', () => {
     await openList(page, '/community');
     await expect(row(page, 5)).toHaveCount(0); // New: posted 3 days ago, outside the past 24h
     await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
-    await expect(row(page, 5).locator('.poe2x-when')).toHaveText('last reply 5m ago');
+    await expect(row(page, 5).locator('.poe2x-when')).toHaveText('5m ago');
   });
 
   // Regression: only the first page of 30 comments was read, so a new reply to an older comment went unseen.
@@ -506,16 +506,15 @@ test.describe('extension with a mocked forum API', () => {
     await openList(page, '/community');
     const tab = (sort) => page.locator(`.poe2x-tabs button[data-sort="${sort}"]`).click();
     await tab('activity');
-    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('last reply 2m ago');
-    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('last reply ?');
+    await expect(row(page, 1).locator('.poe2x-when')).toHaveText('2m ago');
+    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('?');
     await tab('new');
     await tab('activity');
-    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('last reply 4h ago');
+    await expect(row(page, 3).locator('.poe2x-when')).toHaveText('4h ago');
   });
 
   // 100 Feedback topics, newest first (Topic 0 is the newest); counts the extension's topic requests.
-  async function manyTopics(page) {
-    const many = Array.from({ length: 100 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i, votes: i }));
+  async function manyTopics(page, many = Array.from({ length: 100 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i, votes: i }))) {
     const asked = [];
     await page.route(/\/posts\?limit=\d+&offset=\d+&sort=(new|top)&tags\[\]=feedback$/, (route) => {
       const q = new URL(route.request().url()).searchParams;
@@ -616,6 +615,82 @@ test.describe('extension with a mocked forum API', () => {
     await expect(first).toHaveAttribute('data-id', '1099');
     await expect(older).toBeHidden();
     expect(asked()).toEqual(['new 0']);
+  });
+
+  // Reads all of Feedback's older topics with the button under Top.
+  async function readAllOlder(page) {
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="top"]').click();
+    const older = page.locator('#poe2x-root .poe2x-older');
+    await older.click();
+    await expect(older).toBeHidden();
+  }
+
+  // Everything read is saved, not only the topics with the most votes or replies.
+  test('the views and the filter cover topics of earlier visits', async ({ page }) => {
+    await mockForum(page, { 'poe2x:prefs': { me: 'Me#0001' }, 'poe2x:stars': [1080] });
+    const many = Array.from({ length: 100 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i }));
+    many[70] = post(1070, '[Bug] Old crash', 'feedback', { min: 130, author: 'Me#0001' });
+    const asked = await manyTopics(page, many);
+    const rows = page.locator('#poe2x-root .poe2x-row');
+    await readAllOlder(page);
+    await openList(page, '/community/feedback');
+    await expect(rows).toHaveCount(40); // New lists only what was loaded now
+    const toggle = (name) => page.locator(`#poe2x-root [data-toggle="${name}"]`);
+    await expect(toggle('bugs').locator('.poe2x-cat-count')).toHaveText('1');
+    await expect(toggle('starred').locator('.poe2x-n')).toHaveText('1');
+    for (const [name, id] of [['bugs', 1070], ['mine', 1070], ['starred', 1080]]) {
+      await toggle(name).click();
+      await expect(rows, name).toHaveCount(1);
+      await expect(row(page, id), name).toBeVisible();
+      await toggle(name).click();
+    }
+    await page.locator('.poe2x-search').fill('old cra'); // part of a word: the forum's search can't
+    await expect(rows).toHaveCount(1);
+    await page.locator('.poe2x-tabs button[data-sort="activity"]').click();
+    await expect(row(page, 1070).locator('.poe2x-when')).toHaveCount(0); // its replies aren't read
+    expect(asked()).toEqual(['new 0']);
+  });
+
+  test('topics posted since the last visit are offered as older topics, without reading the rest again', async ({ page }) => {
+    await mockForum(page);
+    const many = Array.from({ length: 100 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 9000 + i }));
+    const asked = await manyTopics(page, many);
+    await readAllOlder(page);
+    many.unshift(...Array.from({ length: 60 }, (_, i) => post(3000 + i, `Newer ${i}`, 'feedback', { min: 60 + i })));
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="replies"]').click();
+    const older = page.locator('#poe2x-root .poe2x-older');
+    await expect(older).toHaveText('Read 20 older topics once (1 request)');
+    await older.click();
+    await expect(older).toBeHidden();
+    expect(asked()).toEqual(['new 0', 'new 40']);
+  });
+
+  test('many saved topics are not all put on the page', async ({ page }) => {
+    await mockForum(page);
+    await manyTopics(page, Array.from({ length: 400 }, (_, i) => post(1000 + i, `Topic ${i}`, 'feedback', { min: 60 + i })));
+    await readAllOlder(page);
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-search').fill('topic');
+    await expect(page.locator('#poe2x-root .poe2x-row')).toHaveCount(240); // 40 loaded, 200 saved
+    await expect(page.locator('.poe2x-count')).toHaveText('240 of 400 topics');
+  });
+
+  // 1.1.0.0 kept only the best topics, in localStorage, and counted the rest as read.
+  test('topics remembered by 1.1.0.0 are kept, and the others can be read again', async ({ page }) => {
+    await mockForum(page, {
+      'poe2x:topics': { 77: { id: 77, title: 'From 1.1.0.0', excerpt: '', author: 'A#1', created: Date.now() - 1e9, comments: 2, votes: 900, pinned: false, tags: [{ id: 'feedback', title: 'Feedback' }] } },
+      'poe2x:older': { feedback: 0 },
+    });
+    await manyTopics(page);
+    for (let visit = 1; visit <= 2; visit++) {
+      await openList(page, '/community/feedback');
+      await page.locator('.poe2x-tabs button[data-sort="replies"]').click();
+      await expect(row(page, 77), `visit ${visit}`).toBeVisible();
+      expect(await page.evaluate(() => localStorage.getItem('poe2x:topics'))).toBe(null);
+    }
+    await expect(page.locator('#poe2x-root .poe2x-older')).toHaveText('Read 60 older topics once (2 requests)');
   });
 
   // Regression: Top opened while another page was loading never asked for the most-voted topics.

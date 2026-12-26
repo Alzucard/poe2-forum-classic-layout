@@ -9,14 +9,13 @@
   const lang = () => location.pathname.match(LANG_RE)?.[0] || '';
   const sitePath = () => location.pathname.slice(lang().length);
   const FETCH_PAGE = 40;       // posts per API request and per "Show more" (the forum refuses more than 40)
-  const FRESH_MS = 6 * 3600e3; // "NEW" badge window
   const TOTALS_MS = 10 * 60e3; // how long a category's topic count is reused
   const TICK_MS = 400;         // SPA route polling interval
   const BUG_INTENT = 'poe2x:bugIntent'; // sessionStorage flag set by the "+ Bug report" button
   const REPLY_WORKERS = 4;     // topics whose replies Latest activity reads at once
   const MAX_COMMENT_PAGES = 10; // pages of 30 top-level comments Latest activity reads at most for one topic
   const MAX_CACHED_TOPICS = 1000; // last-reply times kept in localStorage
-  const KEEP_TOPICS = 100;     // topics remembered per category: this many by votes and as many by replies
+  const SAVED_ROWS = 200;      // saved topics put on the page at once, next to the loaded ones
   const OLDER_PAGES = 25;      // requests one click on "Read older topics" makes at most
 
   const SORTS = {
@@ -142,55 +141,91 @@
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     const posts = (json.data || []).map(toPost);
-    remember(posts);
-    return { posts, total: json.meta?.pagination?.total ?? 0 };
+    const kept = remember(posts);
+    kept.catch((err) => console.warn('[poe2x] could not save topics:', err)); // they stay usable until the page closes
+    return { posts, total: json.meta?.pagination?.total ?? 0, kept };
   }
 
-  // The forum can't list the most-voted topics, so the best of every page ever loaded are kept in localStorage
-  // for Top and Most replies. Votes and replies are as last seen.
-  let topics = store.get('topics', {}); // topic id -> topic
-  function remember(posts) {
-    const all = { ...store.get('topics', {}) }; // re-read: another tab may have saved meanwhile
-    for (const p of posts) all[p.id] = { ...p };
-    const byCat = new Map();
-    for (const p of Object.values(all)) {
-      const cat = p.tags[0]?.id;
-      if (!byCat.has(cat)) byCat.set(cat, []);
-      byCat.get(cat).push(p);
-    }
-    topics = {};
-    for (const list of byCat.values()) {
-      for (const key of ['votes', 'comments']) {
-        for (const p of list.filter((x) => x[key] > 0).sort((a, b) => b[key] - a[key]).slice(0, KEEP_TOPICS)) topics[p.id] = p;
-      }
-    }
-    try { store.set('topics', topics); } catch (_) { /* storage full: remembered until the page closes */ }
+  // Every topic the extension loads is saved in the browser's database (localStorage holds only about 5 MB), so Top,
+  // Most replies, the side panel's views and the filter also cover earlier visits. Votes and replies are as last seen.
+  const saved = new Map(); // topic id -> topic
+  const db = new Promise((resolve, reject) => {
+    const req = indexedDB.open('poe2x', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('topics', { keyPath: 'id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  db.catch(() => {}); // reported where it is used
+
+  async function remember(posts) {
+    // The pin may be long gone when a saved topic is shown; lastReply 0: no last-reply time shown.
+    const copies = posts.map((p) => ({ ...p, pinned: false, lastReply: 0 }));
+    for (const p of copies) saved.set(p.id, p);
+    const tx = (await db).transaction('topics', 'readwrite');
+    for (const p of copies) tx.objectStore('topics').put(p);
+    await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onabort = () => reject(tx.error); });
   }
 
-  // Remembered topics this list hasn't loaded (their pin may be long gone).
-  function remembered(s) {
+  // Once per page load, when the first list opens.
+  let savedLoading = null;
+  async function loadSaved() {
+    const old = store.get('topics', null); // 1.1.0.0 kept its best topics in localStorage
+    if (old) {
+      await remember(Object.values(old));
+      localStorage.removeItem('poe2x:topics');
+    }
+    const req = (await db).transaction('topics').objectStore('topics').getAll();
+    const all = await new Promise((resolve, reject) => { req.onsuccess = () => resolve(req.result); req.onerror = () => reject(req.error); });
+    for (const p of all) if (!saved.has(p.id)) saved.set(p.id, p); // loaded meanwhile: newer
+    render();
+  }
+
+  // Saved topics of this list that it hasn't loaded, and when they are shown: not on the plain New, Hot and
+  // Latest activity tabs, which are about what the forum has now.
+  function savedOnly(s) {
     const loaded = new Set(s.posts.map((p) => p.id));
-    return Object.values(topics)
-      .filter((p) => !loaded.has(p.id) && (!s.tag || p.tags.some((t) => t.id === s.tag)))
-      .map((p) => ({ ...p, pinned: false }));
+    return [...saved.values()].filter((p) => !loaded.has(p.id) && (!s.tag || p.tags.some((t) => t.id === s.tag)));
+  }
+  const usesSaved = (s) => s.sort === 'top' || s.sort === 'replies' || !!s.query.trim() || s.mine || s.starredOnly || s.bugsOnly;
+
+  // The parts of a category that were never read, as [from, to) counted from its oldest topic, so they stay right
+  // when topics are posted. localStorage keeps them as of the last click; what was posted since is one more part.
+  function unreadParts(s) {
+    const read = store.get('older', {})[s.tag]; // { total, left: [[from, to], ...] }; 1.1.0.0 kept a number and few topics
+    const total = s.total ?? 0;
+    const parts = read?.left ? [...read.left, [read.total, total]] : [[0, total]];
+    return parts.map(([a, b]) => [a, Math.min(b, total - s.next.new)]).filter(([a, b]) => b > a); // newer ones are listed
   }
 
-  // How many of a category's oldest topics were never read. Kept in localStorage, so each is read once.
-  const unreadOlder = (s) => Math.max(0, Math.min(store.get('older', {})[s.tag] ?? Infinity, (s.total ?? 0) - s.next.new));
+  // What one click on "Read older topics" reads, newest part first.
+  function olderPlan(parts) {
+    let pages = 0;
+    let count = 0;
+    for (const [a, b] of [...parts].reverse()) {
+      const n = Math.min(OLDER_PAGES - pages, Math.ceil((b - a) / FETCH_PAGE));
+      pages += n;
+      count += Math.min(b - a, n * FETCH_PAGE);
+    }
+    return { pages, count };
+  }
 
   // "Read older topics": one page after the other, only when clicked, continuing where the last click stopped.
   async function readOlder(s) {
     if (s.older) return;
-    let left = unreadOlder(s);
-    const pages = Math.min(OLDER_PAGES, Math.ceil(left / FETCH_PAGE));
+    const left = unreadParts(s);
+    const { pages } = olderPlan(left);
+    const start = s.total;
     try {
-      for (let i = 1; i <= pages && state === s; i++) {
+      for (let i = 1; i <= pages && left.length && state === s; i++) {
         s.older = `Reading older topics… ${i} of ${pages}`;
         render();
-        const { total } = await fetchPage(s.tag, 'new', s.total - left);
-        s.total = total; // topics posted meanwhile push the older ones back
-        left = Math.max(0, left - FETCH_PAGE);
-        store.set('older', { ...store.get('older', {}), [s.tag]: left });
+        const part = left[left.length - 1];
+        const { total, kept } = await fetchPage(s.tag, 'new', s.total - part[1]);
+        await kept; // not saved: not read
+        part[1] -= FETCH_PAGE - Math.max(0, total - s.total); // topics posted meanwhile pushed the page's last ones off it
+        if (part[1] <= part[0]) left.pop();
+        s.total = total;
+        store.set('older', { ...store.get('older', {}), [s.tag]: { total: start, left } });
       }
     } finally {
       s.older = '';
@@ -318,7 +353,6 @@
       excerpt: plainText(p.content).replace(/\s+/g, ' ').trim().slice(0, 140),
       author: p.author?.name || 'unknown',
       staff: !!p.author?.staff,
-      avatar: p.author?.avatar,
       created,
       comments: p.commentCount || 0,
       votes: p.voteCount || 0,
@@ -357,7 +391,6 @@
   const ICON = {
     star: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z"/></svg>',
     bug: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 5a2.5 2.5 0 015 0v5a2.5 2.5 0 01-5 0zM8 7.5v6M3 8h2.5M10.5 8H13M3.5 4.5L5.5 6M12.5 4.5L10.5 6M3.5 12L5.5 10.5M12.5 12L10.5 10.5"/></svg>',
-    up: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 8.5v-7M2 4.5l3-3 3 3"/></svg>',
   };
 
   // Category list in the side panel. The landing page has the site's own category cards;
@@ -408,14 +441,14 @@
         </a>`;
       })
       .join('');
-    const bugPosts = s.posts.filter(isBug);
+    const bugPosts = [...s.posts, ...s.saved].filter(isBug);
     const allRow = `<a class="poe2x-cat${!s.tag && !s.bugsOnly ? ' active' : ''}" data-cat="all" data-toggle="all" href="${lang()}/community">
           <span class="poe2x-cat-name">All topics</span><span class="poe2x-cat-count">${s.tag ? '' : s.total ?? ''}</span>
         </a>`;
-    // The forum can't list topics by title, so the count covers this list's loaded topics (what the filter shows).
+    // The forum can't list topics by title, so the count covers this list's loaded and saved topics.
     const bugRow = `<a class="poe2x-cat poe2x-cat-virtual${s.bugsOnly ? ' active' : ''}" data-cat="bugs" data-toggle="bugs" href="#" role="button" aria-pressed="${s.bugsOnly}"
-          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the ${s.posts.length} loaded topics of this list">
-          <span class="poe2x-cat-name"><span class="poe2x-cat-glyph">${ICON.bug}</span>Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
+          title="Topics titled [Bug] or labeled as a bug (added by this extension), among the ${s.posts.length + s.saved.length} loaded and saved topics of this list">
+          <span class="poe2x-cat-name">Bug Reports</span><span class="poe2x-cat-count">${bugPosts.length}</span>
         </a>`;
     const all = allRow + html + bugRow;
     if (s.cats.innerHTML !== all) s.cats.innerHTML = all;
@@ -429,11 +462,7 @@
     const search = activeSearch(s);
     const found = new Set(search?.posts.map((p) => p.id));
     const loaded = new Set(s.posts.map((p) => p.id));
-    return [
-      ...s.posts,
-      ...(search?.posts || []).filter((p) => !loaded.has(p.id)),
-      ...(s.sort === 'top' || s.sort === 'replies' ? remembered(s).filter((p) => !found.has(p.id)) : []),
-    ]
+    const matching = (list) => list
       .filter((p) => !q || found.has(p.id) || p.title.toLowerCase().includes(q) || p.excerpt.toLowerCase().includes(q) || p.author.toLowerCase().includes(q))
       .filter((p) => !span || Date.now() - (s.sort === 'activity' ? activity(p) : p.created) < span)
       .filter((p) => !s.mine || isMe(p.author))
@@ -441,62 +470,66 @@
       .filter((p) => !s.starredOnly || stars.has(p.id))
       .filter((p) => !s.bugsOnly || isBug(p))
       .sort((a, b) => Number(b.pinned) - Number(a.pinned) || SORTS[s.sort].cmp(a, b));
+    const now = [...s.posts, ...(search?.posts || []).filter((p) => !loaded.has(p.id))];
+    const old = usesSaved(s) ? matching(s.saved.filter((p) => !found.has(p.id))) : [];
+    const rows = matching([...now, ...old.slice(0, SAVED_ROWS)]);
+    return { rows, total: rows.length + Math.max(0, old.length - SAVED_ROWS) };
   }
 
-  function rowHtml(p, now, lastReply) {
+  // One table row. Unread topics have a bright title; the columns shown depend on the list (styles.css).
+  function rowHtml(p, lastReply) {
     const read = readState(p);
-    const starred = stars.has(p.id);
-    const badges =
+    const labels =
       (p.pinned ? '<i class="poe2x-pin">Pinned</i>' : '') +
-      (isBug(p) && !BUG_TITLE.test(p.title) ? '<i class="poe2x-bugtag">Bug</i>' : '') + // titles already saying [Bug] need no label
-      (now - p.created < FRESH_MS ? '<i class="poe2x-new">New</i>' : '');
-    const tags = p.tags.map((t) => `<span class="poe2x-tag">${esc(t.title)}</span>`).join('');
-    const avatar = p.avatar ? `<img class="poe2x-avatar" src="${esc(p.avatar)}" alt="">` : '';
+      (isBug(p) && !BUG_TITLE.test(p.title) ? '<i class="poe2x-bugtag">Bug</i>' : ''); // titles already saying [Bug] need no label
+    const date = (ms) => esc(new Date(ms).toLocaleString());
+    const when = !p.comments || p.lastReply === 0 ? ''
+      : p.lastReply === undefined ? '<span class="poe2x-when" title="Reading replies">…</span>'
+      : p.lastReply === null ? '<span class="poe2x-when" title="Could not read the replies; asked again next time">?</span>'
+      : `<span class="poe2x-when" title="${date(p.lastReply)}">${ago(p.lastReply)}</span>`;
     return `<a class="poe2x-row${p.pinned ? ' is-pinned' : ''}${read ? ' ' + read : ''}" data-id="${p.id}" data-c="${p.comments}" href="${lang()}/community/post/${p.id}">
-      <span class="poe2x-dot" title="${read ? (read === 'updated' ? 'New replies' : 'Unread') : ''}"></span>
       <span class="poe2x-main">
-        <span class="poe2x-title">${badges}<span class="poe2x-title-text">${esc(p.title)}</span><button type="button" class="poe2x-star${starred ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
+        <span class="poe2x-title">${labels}<span class="poe2x-title-text">${esc(p.title)}</span><button type="button" class="poe2x-star${stars.has(p.id) ? ' on' : ''}" title="Bookmark">${ICON.star}</button><button type="button" class="poe2x-bugbtn${bugs.has(p.id) ? ' on' : ''}" title="Label as bug report (only you see this label)">${ICON.bug}</button></span>
         <span class="poe2x-excerpt">${esc(p.excerpt)}</span>
-        <span class="poe2x-meta"><span class="poe2x-votes${p.votes < 0 ? ' neg' : p.votes > 0 ? ' pos' : ''}" title="Votes">${ICON.up}${p.votes}</span>${tags}${avatar}<span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${esc(new Date(p.created).toLocaleString())}">created ${ago(p.created)}</span></span>
       </span>
-      <span class="poe2x-act">
-        <span class="poe2x-replies">${p.comments ? `${p.comments} repl${p.comments === 1 ? 'y' : 'ies'}` : 'No replies'}${read === 'updated' ? `<span class="poe2x-delta">+${p.comments - seen[p.id]}</span>` : ''}</span>
-        ${!lastReply || !p.comments ? '' : p.lastReply === undefined
-          ? '<span class="poe2x-when" title="Reading replies">last reply …</span>'
-          : p.lastReply === null ? '<span class="poe2x-when" title="Could not read the replies; asked again next time">last reply ?</span>'
-          : p.lastReply ?`<span class="poe2x-when" title="${esc(new Date(p.lastReply).toLocaleString())}">last reply ${ago(p.lastReply)}</span>` : ''}
-      </span>
+      <span class="poe2x-tag">${p.tags.map((t) => esc(t.title)).join(', ')}</span>
+      <span class="poe2x-by"><span class="poe2x-author${p.staff ? ' staff' : ''}">${esc(p.author)}</span><span class="poe2x-created" title="${date(p.created)}">${ago(p.created)}</span></span>
+      <span class="poe2x-votes${p.votes ? '' : ' none'}">${p.votes}</span>
+      <span class="poe2x-replies${p.comments ? '' : ' none'}">${p.comments}${read === 'updated' ? `<span class="poe2x-delta" title="New replies since you opened it">+${p.comments - seen[p.id]}</span>` : ''}</span>
+      ${lastReply ? `<span class="poe2x-last">${when}</span>` : ''}
     </a>`;
   }
 
   function render() {
     if (!state || !state.el.isConnected) return;
     const s = state;
+    s.saved = savedOnly(s);
     renderCats(s);
 
-    const rows = visiblePosts(s);
-    const now = Date.now();
+    const { rows, total } = visiblePosts(s);
+    const lastReply = s.sort === 'activity';
+    s.el.classList.toggle('all', !s.tag);
+    s.el.classList.toggle('last', lastReply);
     s.list.innerHTML =
-      rows.map((p) => rowHtml(p, now, s.sort === 'activity')).join('') ||
+      rows.map((p) => rowHtml(p, lastReply)).join('') ||
       (s.loading
-        ? '<span class="poe2x-skel"></span><span class="poe2x-skel"></span><span class="poe2x-skel"></span>'
+        ? '<div class="poe2x-empty">Loading topics…</div>'
         : `<div class="poe2x-empty"><b>No topics match</b>${s.posts.length ? 'Try loosening a filter, or press Enter in the filter box to search the forum.<br><button type="button" data-clear>Clear filters</button>' : 'Nothing here yet.'}</div>`);
 
     const search = activeSearch(s);
     const left = search ? search.total - search.next : (s.total ?? 0) - s.next[pageKind(s)];
     s.more.hidden = s.loading || left <= 0;
     s.more.textContent = `Show more (${left} left)`;
-    const older = unreadOlder(s);
-    const pages = Math.min(OLDER_PAGES, Math.ceil(older / FETCH_PAGE));
-    s.olderBtn.hidden = s.loading || !s.tag || !older || (s.sort !== 'top' && s.sort !== 'replies');
+    const older = olderPlan(unreadParts(s));
+    s.olderBtn.hidden = s.loading || !s.tag || !older.pages || !usesSaved(s);
     s.olderBtn.disabled = !!s.older;
     s.olderBtn.textContent = s.older
-      || `Read ${Math.min(older, pages * FETCH_PAGE)} older topics once (${pages} request${pages === 1 ? '' : 's'})`;
-    s.count.textContent = `${rows.length} topic${rows.length === 1 ? '' : 's'}${s.readers ? ' · reading replies…' : ''}${search ? ` · ${search.status}` : ''}`;
+      || `Read ${older.count} older topics once (${older.pages} request${older.pages === 1 ? '' : 's'})`;
+    s.count.textContent = `${rows.length}${total > rows.length ? ` of ${total}` : ''} topic${rows.length === 1 ? '' : 's'}${s.readers ? ' · reading replies…' : ''}${search ? ` · ${search.status}` : ''}`;
 
     s.el.classList.toggle('compact', prefs.density === 'compact');
     const unread = s.posts.filter(readState).length;
-    const starred = s.posts.filter((p) => stars.has(p.id)).length;
+    const starred = [...s.posts, ...s.saved].filter((p) => stars.has(p.id)).length;
     const n = (sel, v, hot) => { const e = s.el.querySelector(sel); e.textContent = v || ''; e.classList.toggle('hot', !!hot && v > 0); };
     n('[data-toggle="unread"] .poe2x-n', unread, true);
     n('[data-toggle="starred"] .poe2x-n', starred);
@@ -505,15 +538,17 @@
       b.classList.toggle('active', on);
       b.setAttribute('aria-pressed', on);
     }
-    s.el.querySelector('[data-toggle="density"]').textContent = prefs.density === 'compact' ? 'Comfortable' : 'Compact';
+    s.el.querySelector('[data-toggle="density"]').textContent = prefs.density === 'compact' ? 'Show excerpts' : 'Hide excerpts';
     s.tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('active', b.dataset.sort === s.sort));
   }
 
   const listHtml = (r) => `
     <div class="poe2x-layout">
       <aside class="poe2x-rail">
-        <a class="poe2x-newthread" href="${lang()}/community/new-post">+ New thread</a>
-        <a class="poe2x-newbug" href="${lang()}/community/new-post">+ Bug report</a>
+        <div class="poe2x-new">
+          <a class="poe2x-newthread" href="${lang()}/community/new-post">New thread</a>
+          <a class="poe2x-newbug" href="${lang()}/community/new-post">Bug report</a>
+        </div>
         <nav class="poe2x-nav">
           <div class="poe2x-cats"></div>
           <hr>
@@ -528,26 +563,26 @@
         <div class="poe2x-heading">
           <h2 class="poe2x-title-h">${esc(r.tag ? r.tag.replace(/-/g, ' ') : 'Latest topics')}</h2>
           <span class="poe2x-count"></span>
+          <input class="poe2x-search" type="search" placeholder="Filter, Enter to search" title="Filters the loaded and saved topics as you type. Enter searches ${r.tag ? 'this category' : 'the whole forum'} for whole words; use quotes for an exact phrase." />
+          <select class="poe2x-range" title="Time range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
         </div>
         <div class="poe2x-bar">
           <div class="poe2x-tabs">${Object.entries(SORTS).map(([k, v]) => `<button type="button" data-sort="${k}">${v.label}</button>`).join('')}</div>
-          <span class="poe2x-tools">
-            <select class="poe2x-range" title="Time range">${Object.entries(RANGES).map(([k, v]) => `<option value="${k}"${k === prefs.range ? ' selected' : ''}>${v[0]}</option>`).join('')}</select>
-            <input class="poe2x-search" type="search" placeholder="Filter, Enter to search" title="Filters the loaded topics as you type. Enter searches ${r.tag ? 'this category' : 'the whole forum'} for whole words; use quotes for an exact phrase." />
-            <button type="button" data-toggle="markread" class="poe2x-markread">Mark all read</button>
-            <details class="poe2x-display">
-              <summary>Display</summary>
-              <div class="poe2x-display-menu">
-                <label>Font <select class="poe2x-font">${fontOptions()}</select></label>
-                <button type="button" data-toggle="density">Compact</button>
-              </div>
-            </details>
-          </span>
+          <button type="button" data-toggle="markread" class="poe2x-markread">Mark all read</button>
+          <details class="poe2x-display">
+            <summary>Display</summary>
+            <div class="poe2x-display-menu">
+              <label>Font <select class="poe2x-font">${fontOptions()}</select></label>
+              <button type="button" data-toggle="density"></button>
+            </div>
+          </details>
         </div>
-        <div class="poe2x-head"><span></span><span>Topic</span><span>Replies</span></div>
+        <div class="poe2x-head">
+          <span>Topic</span><span class="poe2x-tag">Category</span><span>Posted by</span><span>Votes</span><span>Replies</span><span class="poe2x-last">Last reply</span>
+        </div>
         <div class="poe2x-list"></div>
         <button type="button" class="poe2x-more" hidden></button>
-        <button type="button" class="poe2x-older" title="Finds older topics with many votes or replies and remembers them in this browser" hidden></button>
+        <button type="button" class="poe2x-older" title="Saves older topics in this browser, for Top, Most replies, the filter and the views on the left" hidden></button>
       </div>
     </div>`;
 
@@ -639,6 +674,7 @@
       tag: r.tag,
       sort: r.sort,
       posts: [],
+      saved: [],              // saved topics of this list that aren't in posts
       total: undefined, // real topic count of this list (posts holds only the pages loaded so far)
       catInfo: {}, // category id -> { total }
       catList: siteCats(),
@@ -688,6 +724,7 @@
     else host.append(s.el);
     document.documentElement.classList.add('poe2x-on');
     render();
+    savedLoading ||= loadSaved().catch((err) => console.warn('[poe2x] could not read saved topics:', err));
 
     try {
       await loadMore(s, pageKind(s));

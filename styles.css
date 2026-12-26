@@ -1,64 +1,31 @@
-/* ───────────── Theme tokens (shared by every forum page) ─────────────
-   One accent (brass) used only for: the primary action, the active tab, unread markers, focus.
-   Everything else is a warm-tinted neutral ramp with three text roles. Weights 400/500 only. */
+/* ───────────── The site's own colours and fonts ─────────────
+   Exact values from pathofexile2.com, used for the same things as there. The forum's threads and forms keep their
+   own look, so nothing here recolours them. */
 :root {
-  --accent: #c9a45c;
-  --accent-hi: #dbb870;
-  --on-accent: #17130a;
-  --text-1: #ece6d8;                    /* titles, primary */
-  --text-2: #b4ad9d;                    /* body, secondary */
-  --text-3: #837d70;                    /* meta, tertiary (4.5:1 on --bg) */
-  --good: #8db37e;
-  --bad: #c8806f;
-  --bg: rgba(15, 16, 18, 0.88);
-  --line: rgba(236, 230, 216, 0.09);    /* hairline */
-  --line-2: rgba(236, 230, 216, 0.16);  /* control borders */
-  --hover: rgba(236, 230, 216, 0.05);
-  --field: rgba(0, 0, 0, 0.32);
-  --ui: system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --serif: FontinRegular, Georgia, serif;
-  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --title: #b8a98a;    /* topic titles, category names */
+  --name: #a38d6d;     /* people's names */
+  --link: #837053;     /* links, tags, posting times, page headings */
+  --staff: #b68022;
+  --text: #dcdcdc;
+  --text-2: #b6b6b6;   /* navigation, counts */
+  --dim: #686868;      /* descriptions */
+  --panel: #121212;
+  --panel-2: #181818;
+  --raised: #222222;   /* borders, fields, whatever is selected or under the mouse */
+  --ui: FontinRegular, Verdana, Arial, sans-serif;
+  --body: Verdana, Arial, Helvetica, sans-serif;
+  --head: Cinzel, FontinRegular, Georgia, serif;
 }
 
-/* ───────────── Forum-wide theme: same look on every forum page ───────────── */
-.poe2-community { max-width: 1100px; margin-left: auto !important; margin-right: auto !important; color: var(--text-2); }
-
-/* Panels (new/edit post form, thread, error boxes) */
-.poe2-community .poe2-section,
-.poe2-community .post {
-  background: var(--bg) !important; border: 1px solid var(--line) !important; border-radius: 6px; box-shadow: none !important;
+/* The extension's buttons */
+.poe2x-newthread, .poe2x-newbug, .poe2x-empty button, .poe2x-tc-toggle, .poe2x-font-floating, .poe2x-draft-note button {
+  box-sizing: border-box; padding: 0.375rem 0.75rem; cursor: pointer; text-align: center; text-decoration: none;
+  font: 400 1rem/1.25 var(--ui); color: var(--title) !important;
+  background: var(--panel-2); border: 1px solid var(--raised); border-radius: 0;
 }
-.poe2-community .poe2-section__title { color: var(--text-1) !important; font-weight: 400; }
-.poe2-community .post-header { background: none !important; border-bottom: 1px solid var(--line-2); }
-.poe2-community .post-header__title { color: var(--text-1); }
-.poe2-community .discussion-post, .poe2-community .comment { background: none !important; }
-.poe2-community .comment, .poe2-community .comment-thread { border-color: var(--line) !important; }
-.poe2-community .contribution-header__author { color: var(--text-1); }
-
-/* Tags: quiet text with a hairline, not a gold chip */
-.poe2-community .tag {
-  padding: 0 0.5rem; background: none !important; color: var(--text-2) !important;
-  border: 1px solid var(--line-2) !important; border-radius: 4px;
+.poe2x-newthread:hover, .poe2x-newbug:hover, .poe2x-empty button:hover, .poe2x-tc-toggle:hover, .poe2x-draft-note button:hover {
+  color: var(--text) !important; background: var(--raised);
 }
-
-/* Form controls */
-.poe2-community input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="submit"]):not([type="button"]),
-.poe2-community textarea,
-.poe2-community .poe-select,
-.poe2-community [contenteditable="true"] {
-  background: var(--field) !important; color: var(--text-1) !important;
-  border: 1px solid var(--line-2) !important; border-radius: 4px;
-}
-.poe2-community input:focus, .poe2-community textarea:focus, .poe2-community [contenteditable="true"]:focus {
-  outline: 2px solid var(--accent); outline-offset: 1px; border-color: transparent !important;
-}
-.poe2-community button[type="submit"],
-.poe2-community input[type="submit"] { /* the new/edit post form uses an <input type="submit"> */
-  background: var(--accent) !important; color: var(--on-accent) !important; border: 0 !important; border-radius: 4px;
-  padding: 0.5rem 1.25rem; font-weight: 500; cursor: pointer; transition: background-color 120ms var(--ease);
-}
-.poe2-community button[type="submit"]:hover,
-.poe2-community input[type="submit"]:hover { background: var(--accent-hi) !important; }
 
 /* ───────────── Topic list: hide the native feed while ours is active ───────────── */
 .poe2x-on .feed.home__content,
@@ -69,182 +36,163 @@
 }
 .poe2x-on .poe2-community .home { display: block; }
 
-#poe2x-root { max-width: 1100px; margin: 0 auto 2rem; color: var(--text-2); font: 400 14px/1.45 var(--ui); font-variant-numeric: tabular-nums; }
-#poe2x-root :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#poe2x-root { margin: 0 auto 2rem; color: var(--text-2); font: 400 13px/1.4 var(--body); }
+#poe2x-root :focus-visible { outline: 1px solid var(--link); outline-offset: 1px; }
+#poe2x-root button { color: inherit; }
 /* Two columns: side panel (actions, categories, views) + topic list */
-.poe2x-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.5rem; align-items: start; margin-top: 2rem; }
-.poe2x-rail { display: flex; flex-direction: column; gap: 0.5rem; }
-.poe2x-newthread, .poe2x-newbug { display: block; text-align: center; text-decoration: none; transition: background-color 120ms var(--ease), color 120ms var(--ease), transform 80ms var(--ease); }
-.poe2x-newthread { padding: 0.5rem 1rem; font-weight: 500; color: var(--on-accent); background: var(--accent); border-radius: 4px; }
-.poe2x-newthread:hover { background: var(--accent-hi); }
-.poe2x-newthread:active, .poe2-community button[type="submit"]:active, .poe2-community input[type="submit"]:active { transform: translateY(1px); }
-.poe2x-newbug { margin-bottom: 1rem; font-size: 0.929em; color: var(--text-2); }
-.poe2x-newbug:hover { color: var(--text-1); text-decoration: underline; }
-.poe2x-nav { padding: 0.5rem 0; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
-.poe2x-nav hr { margin: 0.5rem 0; border: 0; border-top: 1px solid var(--line); }
+.poe2x-layout { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 1rem; align-items: start; margin-top: 1.5rem; }
+/* The panel's first line sits level with the heading, its box level with the tabs */
+.poe2x-new { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; height: 2.25rem; margin-bottom: 0.75rem; }
+.poe2x-new a { padding-left: 0; padding-right: 0; }
+.poe2x-nav { background: var(--panel); border: 1px solid var(--raised); }
+.poe2x-nav hr { margin: 0; border: 0; border-top: 1px solid var(--raised); }
 .poe2x-cat, .poe2x-views button {
-  display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; box-sizing: border-box; width: 100%; padding: 0.375rem 1rem;
-  color: var(--text-2); font: inherit; text-align: left; text-decoration: none; cursor: pointer;
-  background: none; border: 0; border-left: 2px solid transparent; transition: background-color 120ms var(--ease), color 120ms var(--ease);
+  display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; box-sizing: border-box; width: 100%; padding: 0.25rem 0.75rem;
+  color: var(--title); font: 400 16px/1.4 var(--ui); text-align: left; text-decoration: none; cursor: pointer; background: none; border: 0;
 }
-.poe2x-cat:hover, .poe2x-views button:hover { color: var(--text-1); background: var(--hover); }
-.poe2x-cat.active, .poe2x-views button.active { color: var(--text-1); font-weight: 500; background: var(--hover); border-left-color: var(--accent); }
-.poe2x-cat-name { display: inline-flex; align-items: center; gap: 0.375rem; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poe2x-cat-count, .poe2x-n { font-size: 0.929em; font-weight: 400; color: var(--text-3); }
-.poe2x-n.hot { color: var(--accent); }
-.poe2x-cat-glyph { display: inline-grid; place-items: center; color: var(--text-3); }
+.poe2x-cats, .poe2x-views { padding: 0.375rem 0; }
+.poe2x-cat:hover, #poe2x-root .poe2x-views button:hover { color: var(--text); background: var(--panel-2); }
+.poe2x-cat.active, #poe2x-root .poe2x-views button.active { color: var(--text); background: var(--raised); }
+#poe2x-root .poe2x-views button { color: var(--title); }
+.poe2x-cat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poe2x-cat-count, .poe2x-n { font: 400 11px var(--body); color: var(--dim); }
+.poe2x-n.hot { color: var(--text); }
 
-/* Heading + toolbar: sort tabs, time range, filter box, Mark all read, Display */
-.poe2x-heading { display: flex; align-items: baseline; gap: 0.75rem; margin-bottom: 0.75rem; }
-.poe2x-title-h { margin: 0; font: 400 1.75rem/1.2 var(--serif); letter-spacing: 0; color: var(--text-1); }
+/* Heading, with the filter box and time range on its right */
+.poe2x-heading { display: flex; align-items: center; gap: 0.5rem; min-height: 2.25rem; margin-bottom: 0.75rem; }
+/* the site's headings: a gradient over the letters */
+.poe2x-title-h {
+  margin: 0; font: 600 26px/1.2 var(--head);
+  color: transparent; background: linear-gradient(#837053, #dac18e) text; filter: drop-shadow(0 0 3px rgb(0 0 0 / 0.6));
+}
 .poe2x-title-h::first-letter { text-transform: uppercase; }
-.poe2x-count { color: var(--text-3); font-size: 0.929em; }
-.poe2x-bar {
-  display: flex; align-items: center; gap: 0.25rem 1rem; flex-wrap: wrap; padding: 0 1rem;
-  background: var(--bg); border: 1px solid var(--line); border-bottom: 0; border-radius: 6px 6px 0 0;
+.poe2x-count { align-self: flex-end; margin: 0 auto 0.375rem 0.25rem; font-size: 12px; color: var(--text-2); text-shadow: 0 0 3px #000; }
+.poe2x-search, .poe2x-range, .poe2x-font {
+  box-sizing: border-box; height: 1.875rem; padding: 0 0.5rem; font: 400 12px var(--body); color: var(--text);
+  background: var(--raised); border: 1px solid var(--panel); border-radius: 0; color-scheme: dark;
 }
-.poe2x-tabs { display: flex; gap: 1.25rem; }
+.poe2x-search { flex: 0 1 17rem; min-width: 6rem; }
+.poe2x-search::placeholder { color: var(--text-2); }
+#poe2x-root select option { background: var(--panel); color: var(--text); }
+
+/* Folder tabs that open onto the table */
+.poe2x-bar { display: flex; align-items: flex-end; gap: 0 1rem; flex-wrap: wrap; }
+.poe2x-tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-right: auto; }
 .poe2x-tabs button {
-  background: none; border: 0; border-bottom: 2px solid transparent; cursor: pointer; padding: 0.75rem 0 0.625rem;
-  color: var(--text-3); font: inherit; transition: color 120ms var(--ease), border-color 120ms var(--ease);
+  margin: 0; padding: 0.375rem 0.875rem 0.3125rem; cursor: pointer; font: 400 16px/1.3 var(--ui);
+  background: var(--panel); border: 1px solid var(--raised); border-bottom: 0; border-radius: 0;
 }
-.poe2x-tabs button:hover { color: var(--text-1); }
-.poe2x-tabs button.active { color: var(--text-1); font-weight: 500; border-bottom-color: var(--accent); }
-.poe2x-tools { flex: 0 1 auto; min-width: 0; margin-left: auto; display: flex; align-items: center; gap: 1rem; padding: 0.375rem 0; font-size: 0.929em; color: var(--text-3); white-space: nowrap; }
-.poe2x-search {
-  flex: 0 1 12rem; min-width: 6rem; padding: 0.25rem 0.5rem; color: var(--text-1); font: inherit;
-  background: var(--field); border: 1px solid var(--line-2); border-radius: 4px;
+#poe2x-root .poe2x-tabs button { color: var(--text-2); }
+#poe2x-root .poe2x-tabs button:hover { color: var(--text); }
+#poe2x-root .poe2x-tabs button.active { color: var(--text); background: var(--raised); }
+.poe2x-markread, .poe2x-display summary, .poe2x-display-menu button {
+  padding: 0; cursor: pointer; font: 400 16px/1.3 var(--ui); background: none; border: 0;
 }
-.poe2x-search::placeholder { color: var(--text-3); }
-.poe2x-range {
-  cursor: pointer; padding: 0.25rem; font: inherit; color: var(--text-2);
-  background: var(--field); border: 1px solid var(--line-2); border-radius: 4px; color-scheme: dark;
-}
-#poe2x-root select option { background: #14151a; color: #e8e2d4; }
-.poe2x-markread { cursor: pointer; padding: 0; font: inherit; color: var(--text-3); background: none; border: 0; transition: color 120ms var(--ease); }
-.poe2x-markread:hover { color: var(--text-1); }
-/* Display settings (font, density) stay out of the way until asked for */
+.poe2x-markread, .poe2x-display summary { padding-bottom: 0.3125rem; text-shadow: 0 0 3px #000; }
+#poe2x-root .poe2x-markread:hover, .poe2x-display summary:hover, .poe2x-display[open] summary, #poe2x-root .poe2x-display-menu button:hover { color: var(--text); }
+/* Display settings (font, excerpts) stay out of the way until asked for */
 .poe2x-display { position: relative; }
-.poe2x-display summary { cursor: pointer; list-style: none; color: var(--text-3); transition: color 120ms var(--ease); }
+.poe2x-display summary { list-style: none; }
 .poe2x-display summary::-webkit-details-marker { display: none; }
-.poe2x-display summary::after { content: ''; display: inline-block; width: 5px; height: 5px; margin: 0 0 3px 6px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
-.poe2x-display summary:hover, .poe2x-display[open] summary { color: var(--text-1); }
 .poe2x-display-menu {
-  position: absolute; right: 0; top: calc(100% + 0.5rem); z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 0.5rem;
-  min-width: 12rem; padding: 0.75rem; background: #141519; border: 1px solid var(--line-2); border-radius: 6px;
+  position: absolute; right: 0; top: 100%; z-index: 5; display: flex; flex-direction: column; align-items: flex-start; gap: 0.75rem;
+  padding: 0.75rem; background: var(--panel); border: 1px solid var(--raised);
 }
-.poe2x-display-menu label { display: flex; align-items: center; gap: 0.5rem; }
-.poe2x-display-menu select { padding: 0.125rem 0.25rem; font: inherit; color: var(--text-2); background: var(--field); border: 1px solid var(--line-2); border-radius: 4px; color-scheme: dark; }
-.poe2x-display-menu button { cursor: pointer; padding: 0; font: inherit; color: var(--text-3); background: none; border: 0; }
-.poe2x-display-menu button:hover { color: var(--text-1); }
+.poe2x-display-menu label { display: flex; align-items: center; gap: 0.5rem; font: 400 16px var(--ui); }
 
-/* Topic rows: dot | topic (votes in the meta line) | replies (and on Latest activity the last reply), with one header row */
-.poe2x-head, .poe2x-row {
-  display: grid; grid-template-columns: 1rem minmax(0, 1fr) 9rem; align-items: center; gap: 0.75rem; padding: 0 1rem;
-}
+/* The table. Category only shows on All topics, Last reply only on Latest activity. */
+#poe2x-root { --by: 9rem; --nums: 3rem 4rem; --cols: minmax(0, 1fr) var(--by) var(--nums); }
+#poe2x-root.last { --nums: 3rem 4rem 5rem; }
+#poe2x-root.all { --cols: minmax(0, 1fr) 7rem var(--by) var(--nums); }
+#poe2x-root:not(.all) .poe2x-tag, #poe2x-root:not(.last) .poe2x-last { display: none; }
+.poe2x-head, .poe2x-row { display: grid; grid-template-columns: var(--cols); align-items: center; gap: 0.75rem; padding: 0 0.75rem; }
 .poe2x-head {
-  padding-top: 0.375rem; padding-bottom: 0.375rem; font-size: 0.857em; color: var(--text-3);
-  background: var(--bg); border: 1px solid var(--line); border-bottom: 1px solid var(--line-2);
+  padding-top: 0.25rem; padding-bottom: 0.25rem; font: 400 15px/1.4 var(--ui); color: var(--name);
+  background: var(--raised); border: 1px solid var(--raised);
 }
-.poe2x-head span:nth-child(n+3) { text-align: right; }
-.poe2x-list { background: var(--bg); border: 1px solid var(--line); border-top: 0; }
-.poe2x-list:has(+ .poe2x-more[hidden]) { border-radius: 0 0 6px 6px; }
-.poe2x-row {
-  padding-top: 0.75rem; padding-bottom: 0.75rem; color: inherit; text-decoration: none; border-bottom: 1px solid var(--line);
-  transition: background-color 120ms var(--ease);
-}
-.poe2x-row:last-child { border-bottom: 0; }
-.poe2x-row:hover { background: var(--hover); }
+.poe2x-votes, .poe2x-replies, .poe2x-last, .poe2x-head span:nth-child(n+4) { text-align: right; font-variant-numeric: tabular-nums; }
+.poe2x-list { background: var(--panel); border: 1px solid var(--raised); border-top: 0; }
+.poe2x-row { padding-top: 0.4375rem; padding-bottom: 0.4375rem; color: inherit; text-decoration: none; }
+.poe2x-row:nth-child(even) { background: var(--panel-2); }
+.poe2x-row:hover { color: inherit; background: var(--raised); }
 
-.poe2x-dot { width: 6px; height: 6px; border-radius: 50%; justify-self: center; }
-.poe2x-row.unread .poe2x-dot, .poe2x-row.updated .poe2x-dot { background: var(--accent); }
-
-.poe2x-act { display: flex; flex-direction: column; align-items: flex-end; gap: 0.125rem; white-space: nowrap; }
-.poe2x-replies { color: var(--text-2); }
-.poe2x-when { font-size: 0.857em; color: var(--text-3); }
-.poe2x-delta { margin-left: 0.25rem; color: var(--accent); font-size: 0.857em; }
-
-.poe2x-main { min-width: 0; display: flex; flex-direction: column; gap: 0.125rem; }
-.poe2x-title { display: flex; align-items: center; min-width: 0; color: var(--text-2); font-size: 1.071em; white-space: nowrap; transition: color 120ms var(--ease); }
-/* Only the text is cut short, so the badges and the bookmark and bug buttons stay visible */
+.poe2x-main { min-width: 0; }
+.poe2x-title { display: flex; align-items: center; min-width: 0; font: 400 17px/1.3 var(--ui); color: var(--link); white-space: nowrap; }
+/* Only the text is cut short, so the labels and the bookmark and bug buttons stay visible */
 .poe2x-title-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .poe2x-title > i, .poe2x-title > button { flex: none; }
-.poe2x-row.unread .poe2x-title, .poe2x-row.updated .poe2x-title { font-weight: 500; color: var(--text-1); }
-.poe2x-row:hover .poe2x-title { color: var(--text-1); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line-2); }
-.poe2x-excerpt { color: var(--text-3); font-size: 0.929em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.poe2x-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.125rem 0.5rem; font-size: 0.857em; color: var(--text-3); }
-.poe2x-author.staff { color: var(--text-1); }
-.poe2x-created::before { content: '·'; margin-right: 0.5rem; }
-.poe2x-avatar { width: 1rem; height: 1rem; border-radius: 50%; object-fit: cover; }
-.poe2x-tag { color: var(--text-2); }
-.poe2x-tag::after, .poe2x-votes::after { content: '·'; margin-left: 0.5rem; color: var(--text-3); }
-.poe2x-votes { display: inline-flex; align-items: center; gap: 0.25rem; color: var(--text-2); }
-.poe2x-votes.neg { color: var(--bad); }
-.poe2x-votes svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.poe2x-title i { font-style: normal; font-size: 0.857em; margin-right: 0.5rem; color: var(--text-3); }
-.poe2x-bugtag { color: var(--bad) !important; }
-.poe2x-new { color: var(--text-2) !important; }
-
-.poe2x-star, .poe2x-bugbtn {
-  display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-left: 0.25rem; padding: 0; vertical-align: middle;
-  background: none; border: 0; border-radius: 3px; cursor: pointer; color: var(--text-3); opacity: 0.5;
-  transition: opacity 120ms var(--ease), color 120ms var(--ease);
-}
-.poe2x-star svg, .poe2x-bugbtn svg, .poe2x-cat-glyph svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.poe2x-star:hover, .poe2x-bugbtn:hover { opacity: 1; color: var(--text-1); }
-.poe2x-star.on { opacity: 1; color: var(--accent); }
-.poe2x-star.on svg { fill: currentColor; }
-.poe2x-bugbtn.on { opacity: 1; color: var(--bad); }
-/* Row actions appear on hover/focus unless already set; touch screens always show them */
-@media (hover: hover) {
-  .poe2x-star:not(.on), .poe2x-bugbtn:not(.on) { opacity: 0; }
-  .poe2x-row:not(:hover):not(:focus-within) .poe2x-star:not(.on),
-  .poe2x-row:not(:hover):not(:focus-within) .poe2x-bugbtn:not(.on) { display: none; }
-  .poe2x-row:hover .poe2x-star, .poe2x-row:hover .poe2x-bugbtn, .poe2x-row:focus-within .poe2x-star, .poe2x-row:focus-within .poe2x-bugbtn { opacity: 0.6; }
-  .poe2x-row .poe2x-star:hover, .poe2x-row .poe2x-bugbtn:hover, .poe2x-star:focus-visible, .poe2x-bugbtn:focus-visible { opacity: 1; }
-}
+.poe2x-row.unread .poe2x-title, .poe2x-row.updated .poe2x-title { color: var(--title); }
+.poe2x-row:hover .poe2x-title-text { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.poe2x-title i { margin-right: 0.5rem; font-style: normal; color: var(--link); }
+.poe2x-title .poe2x-bugtag { color: var(--staff); }
+.poe2x-excerpt { display: block; margin-top: 1px; font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Pinned notices are known: title only, so new discussion leads */
 .poe2x-row.is-pinned .poe2x-excerpt { display: none; }
+.poe2x-tag { font-size: 12px; color: var(--link); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poe2x-by { min-width: 0; }
+.poe2x-author, .poe2x-created { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.poe2x-author { font: 400 15px/1.3 var(--ui); color: var(--name); }
+.poe2x-author.staff { color: var(--staff); }
+.poe2x-created { font-size: 11px; color: var(--link); }
+.poe2x-last { font-size: 12px; white-space: nowrap; }
+.poe2x-head .poe2x-tag, .poe2x-head .poe2x-last { font: inherit; color: inherit; }
+.poe2x-votes.none, .poe2x-replies.none { color: var(--dim); }
+.poe2x-delta { margin-left: 0.25rem; color: var(--text); }
+
+.poe2x-star, .poe2x-bugbtn {
+  display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-left: 0.25rem; padding: 0; background: none; border: 0; cursor: pointer;
+}
+#poe2x-root .poe2x-star, #poe2x-root .poe2x-bugbtn { color: var(--link); }
+.poe2x-star svg, .poe2x-bugbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+#poe2x-root .poe2x-star:hover, #poe2x-root .poe2x-bugbtn:hover, #poe2x-root .poe2x-star.on { color: var(--text); }
+.poe2x-star.on svg { fill: currentColor; }
+#poe2x-root .poe2x-bugbtn.on { color: var(--staff); }
+/* Row actions appear on hover/focus unless already set; touch screens always show them */
+@media (hover: hover) {
+  .poe2x-row:not(:hover):not(:focus-within) .poe2x-star:not(.on),
+  .poe2x-row:not(:hover):not(:focus-within) .poe2x-bugbtn:not(.on) { display: none; }
+}
 
 /* Empty / loading states */
-.poe2x-empty { padding: 3rem 1rem; text-align: center; color: var(--text-3); }
-.poe2x-empty b { display: block; margin-bottom: 0.25rem; font-weight: 500; color: var(--text-2); }
-.poe2x-empty button { margin-top: 0.75rem; padding: 0.25rem 0.75rem; cursor: pointer; font: inherit; color: var(--text-1); background: none; border: 1px solid var(--line-2); border-radius: 4px; }
-.poe2x-empty button:hover { background: var(--hover); }
-.poe2x-skel { display: block; height: 0.75rem; margin: 1.1rem 1rem; border-radius: 3px; background: var(--line); animation: poe2x-pulse 1.4s ease-in-out infinite; }
-.poe2x-skel:nth-child(2) { width: 80%; } .poe2x-skel:nth-child(3) { width: 60%; }
-@keyframes poe2x-pulse { 50% { opacity: 0.4; } }
-.poe2x-more {
-  display: block; width: 100%; padding: 0.75rem; cursor: pointer; color: var(--text-2); font: inherit;
-  background: var(--bg); border: 1px solid var(--line); border-top: 0; border-radius: 0 0 6px 6px;
+.poe2x-empty { padding: 1.5rem 0.75rem; }
+.poe2x-empty b { display: block; font: 400 17px/1.4 var(--ui); color: var(--title); }
+.poe2x-empty button { margin-top: 0.75rem; }
+/* Below the table: the next page, and the category's older topics */
+.poe2x-more, .poe2x-older {
+  display: block; width: 100%; margin: 0; padding: 0.4375rem 0.75rem; cursor: pointer; font: 400 16px/1.4 var(--ui);
+  background: var(--panel-2); border: 1px solid var(--raised); border-top: 0; border-radius: 0;
 }
-.poe2x-more:hover { color: var(--text-1); background: var(--hover); }
+#poe2x-root .poe2x-more, #poe2x-root .poe2x-older { color: var(--title); }
+#poe2x-root .poe2x-more:hover, #poe2x-root .poe2x-older:hover:enabled { color: var(--text); background: var(--raised); }
 .poe2x-more[hidden], .poe2x-older[hidden] { display: none; }
-.poe2x-older {
-  display: block; margin: 0.75rem auto 0; padding: 0.375rem 0.75rem; cursor: pointer; color: var(--text-2); font: inherit;
-  background: none; border: 1px solid var(--line); border-radius: 6px;
-}
-.poe2x-older:hover { color: var(--text-1); background: var(--hover); }
 .poe2x-older:disabled { cursor: default; }
 
-/* Compact density */
-#poe2x-root.compact .poe2x-excerpt, #poe2x-root.compact .poe2x-avatar { display: none; }
-#poe2x-root.compact .poe2x-row { padding-top: 0.375rem; padding-bottom: 0.375rem; }
-#poe2x-root.compact .poe2x-meta { display: inline-flex; margin-left: 0.5rem; }
-#poe2x-root.compact .poe2x-head, #poe2x-root.compact .poe2x-row { grid-template-columns: 1rem minmax(0, 1fr) 14rem; }
-#poe2x-root.compact .poe2x-act { flex-direction: row; align-items: baseline; justify-content: flex-end; gap: 0.5rem; }
+/* Without excerpts: one line per topic */
+#poe2x-root.compact .poe2x-excerpt { display: none; }
+#poe2x-root.compact .poe2x-row { padding-top: 0.1875rem; padding-bottom: 0.1875rem; }
+#poe2x-root.compact { --by: 12.5rem; }
+#poe2x-root.compact .poe2x-by { display: flex; align-items: baseline; justify-content: space-between; gap: 0.5rem; }
+#poe2x-root.compact .poe2x-created { flex: none; }
 
-@media (max-width: 700px) {
+@media (max-width: 800px) {
   .poe2x-layout { grid-template-columns: minmax(0, 1fr); }
-  .poe2x-cats, .poe2x-views { display: flex; flex-wrap: wrap; }
-  .poe2x-cat, .poe2x-views button { width: auto; border-left: 0; }
-  .poe2x-head, .poe2x-row, #poe2x-root.compact .poe2x-head, #poe2x-root.compact .poe2x-row { grid-template-columns: 1rem minmax(0, 1fr) auto; }
-  .poe2x-when { display: none; }
-  .poe2x-tools { flex-wrap: wrap; margin-left: 0; }
-  .poe2x-search { flex-basis: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  #poe2x-root *, .poe2-community button[type="submit"], .poe2-community input[type="submit"] { transition: none !important; animation: none !important; }
+  .poe2x-cats, .poe2x-views { display: flex; flex-wrap: wrap; padding: 0.375rem 0.25rem; }
+  .poe2x-cat, .poe2x-views button { width: auto; padding: 0.25rem 0.5rem; }
+  .poe2x-heading { flex-wrap: wrap; }
+  .poe2x-search { flex: 1 1 60%; }
+  .poe2x-tabs button { padding-left: 0.5rem; padding-right: 0.5rem; }
+  .poe2x-markread, .poe2x-display summary { padding-top: 0.375rem; }
+  /* No columns: the title, then one line that names its numbers */
+  .poe2x-head { display: none; }
+  .poe2x-list { border-top: 1px solid var(--raised); }
+  .poe2x-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.125rem 0.75rem; }
+  .poe2x-main { flex: 0 0 100%; }
+  .poe2x-by, #poe2x-root.compact .poe2x-by { display: flex; align-items: baseline; gap: 0.5rem; }
+  .poe2x-author { font-size: 14px; }
+  .poe2x-votes, .poe2x-replies, .poe2x-tag, .poe2x-last { font-size: 11px; }
+  .poe2x-votes::before { content: 'Votes '; }
+  .poe2x-replies::before { content: 'Replies '; }
+  .poe2x-when::before { content: 'Last reply '; }
 }
 
 /* ───────────── Compact thread view (/community/post/<id>) ───────────── */
@@ -256,7 +204,8 @@
 .poe2x-tc .discussion-post .avatar, .poe2x-tc .discussion-post .avatar__image { width: 2.4rem !important; height: 2.4rem !important; }
 .poe2x-tc .contribution-header { margin: 0 !important; font-size: 0.85rem !important; line-height: 1.2 !important; }
 .poe2x-tc .user-content { font-size: 0.9rem !important; line-height: 1.35 !important; }
-.poe2x-tc .user-content p { margin: 0.2em 0 !important; }
+.poe2x-tc .user-content p { margin-top: 0.2em !important; margin-bottom: 0.2em !important; } /* news posts indent theirs */
+.poe2x-tc .announcement-content > p:first-child { margin-top: 1rem !important; } /* its banner is pulled up by as much */
 .poe2x-tc .user-content img { max-height: 12rem !important; width: auto !important; max-width: 100% !important; }
 .poe2x-tc .post__form { margin: 0.25rem 0 !important; }
 .poe2x-tc .comment-list__sort { margin: 0.25rem 0.75rem !important; padding: 0 !important; }
@@ -282,37 +231,28 @@
 .poe2x-tc2 .comment-thread__reply { margin-left: 0 !important; } /* the forum pulls replies 24px left */
 .poe2x-tc2 .comment__collapser {
   width: 12px !important; border: 0 !important;
-  background: linear-gradient(var(--line-2), var(--line-2)) no-repeat 50% 1.1em / 1px calc(100% - 1.1em) !important;
+  background: linear-gradient(var(--raised), var(--raised)) no-repeat 50% 1.1em / 1px calc(100% - 1.1em) !important;
 }
-.poe2x-tc2 .comment__collapser:hover { background-image: linear-gradient(var(--accent), var(--accent)) !important; }
+.poe2x-tc2 .comment__collapser:hover { background-image: linear-gradient(var(--link), var(--link)) !important; }
 .poe2x-tc2 .comment__collapser::before {
   content: '\25BE'; position: absolute; top: 0; left: 0; width: 100%;
-  font-size: 12px; line-height: 1.3em; text-align: center; color: var(--text-3);
+  font-size: 12px; line-height: 1.3em; text-align: center; color: var(--link);
 }
 .poe2x-tc2 .comment--collapsed > .comment__collapser { background: none !important; }
 .poe2x-tc2 .comment--collapsed > .comment__collapser::before { content: '\25B8'; }
-.poe2x-tc2 .comment__expander { font-size: 0.85em !important; color: var(--text-3) !important; padding: 0 !important; min-height: 0 !important; }
+.poe2x-tc2 .comment__expander { font-size: 0.85em !important; color: var(--link) !important; padding: 0 !important; min-height: 0 !important; }
 
 /* ───────────── Floating UI: thread toggle ───────────── */
-.poe2x-float { position: fixed; right: 1rem; bottom: 1rem; z-index: 9999; display: flex; gap: 0.5rem; align-items: center; }
-.poe2x-font-floating, .poe2x-tc-toggle {
-  padding: 0.375rem 0.75rem; font: 400 0.875rem var(--ui); color: var(--text-2); cursor: pointer;
-  background: rgba(15, 16, 18, 0.94); border: 1px solid var(--line-2); border-radius: 4px;
-}
+.poe2x-float { position: fixed; right: 1rem; bottom: 1rem; z-index: 9999; display: flex; gap: 0.5rem; }
 .poe2x-font-floating { color-scheme: dark; }
-.poe2x-tc-toggle:hover { color: var(--text-1); }
-.poe2x-tc-toggle.on { color: var(--text-1); border-color: var(--accent); }
+.poe2x-tc-toggle:not(.on), .poe2x-font-floating { color: var(--text-2) !important; }
 
-/* ───────────── Bug report hint on the new-post page ───────────── */
+/* ───────────── Notes on the new-post page: bug report hint, restored draft ───────────── */
 .poe2x-banner {
   position: fixed; top: 1rem; left: 50%; transform: translateX(-50%); z-index: 10000;
-  padding: 0.5rem 1rem; color: var(--text-1); background: rgba(15, 16, 18, 0.96);
-  border: 1px solid var(--line-2); border-radius: 4px; font: 400 0.875rem var(--ui);
+  padding: 0.5rem 1rem; font: 400 1rem var(--ui); color: var(--title); background: var(--panel); border: 1px solid var(--link);
 }
-.poe2x-draft-note button {
-  margin-left: 0.75rem; padding: 0.1rem 0.6rem; color: inherit; background: none; font: inherit;
-  border: 1px solid var(--line-2); border-radius: 3px; cursor: pointer;
-}
+.poe2x-draft-note button { margin-left: 0.75rem; padding: 0.125rem 0.625rem; }
 
 /* ───────────── Font setting (html.poe2x-custom-font, --poe2x-font set by the extension) ───────────── */
 .poe2x-custom-font .poe2-community,

@@ -8,6 +8,17 @@
   const LANG_RE = /^\/[a-z]{2}(?=\/community(?:\/|$))/;
   const lang = () => location.pathname.match(LANG_RE)?.[0] || '';
   const sitePath = () => location.pathname.slice(lang().length);
+  // Each language has a forum of its own, with its own topics and counts. The forum picks it by the request's
+  // Accept-Language, not by the page's address, so every request says the page's language like the forum's own do.
+  // Without it the browser's language would decide.
+  const pageLang = () => document.documentElement.lang || 'en-US';
+  async function api(path, cache = 'default') {
+    const ask = (mode) => fetch(API + path, { credentials: 'same-origin', cache: mode, headers: { 'Accept-Language': pageLang() } });
+    const res = await ask(cache);
+    // The browser's cache doesn't tell languages apart: this may be what a page in another language asked for.
+    const got = res.headers.get('content-language');
+    return got && got !== pageLang() ? ask('reload') : res;
+  }
   const FETCH_PAGE = 40;       // posts per API request and per "Show more" (the forum refuses more than 40)
   const TOTALS_MS = 10 * 60e3; // how long a category's topic count is reused
   const TICK_MS = 400;         // SPA route polling interval
@@ -40,6 +51,8 @@
     get: (k, d) => { try { return JSON.parse(localStorage.getItem('poe2x:' + k)) ?? d; } catch (_) { return d; } },
     set: (k, v) => localStorage.setItem('poe2x:' + k, JSON.stringify(v)),
   };
+  // Key of something stored per language. English keeps the plain key, from when nothing was.
+  const langKey = (k) => (pageLang().startsWith('en') ? k : `${k}:${pageLang()}`);
   let seen = store.get('seen', {});          // postId -> comment count when last opened
   let stars = new Set(store.get('stars', [])); // bookmarked post ids
   let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
@@ -132,12 +145,12 @@
   // With search words instead of a sort: the topics containing all of them.
   async function fetchPage(tag, sort, offset, words) {
     const query = `limit=${FETCH_PAGE}&offset=${offset}&${words ? `q=${encodeURIComponent(words)}` : `sort=${sort}`}` + (tag ? `&tags[]=${encodeURIComponent(tag)}` : '');
-    const url = `${API}/posts?${query}`;
+    const path = `/posts?${query}`;
     // The forum's category page asks for the first top page itself: read that answer from the browser's cache.
     // Only one downloaded recently (transferSize is 0 for cache reads), or it could be days old.
-    const recent = sort === 'top' && performance.getEntriesByName(new URL(url, location.href).href)
+    const recent = sort === 'top' && performance.getEntriesByName(new URL(API + path, location.href).href)
       .some((e) => e.transferSize && performance.now() - e.responseEnd < TOTALS_MS);
-    const res = await fetch(url, { credentials: 'same-origin', cache: recent ? 'force-cache' : 'default' });
+    const res = await api(path, recent ? 'force-cache' : 'default');
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const json = await res.json();
     const posts = (json.data || []).map(toPost);
@@ -180,18 +193,22 @@
     render();
   }
 
+  // Topics saved by 1.2.0.0 and before don't say their language. It was the browser's, if there is a forum in it.
+  const OLD_LANG = navigator.languages.map((l) => l.slice(0, 2)).find((l) => /^(en|pt|ru|th|de|fr|es|ja|tr|ko)$/.test(l)) || 'en';
+
   // Saved topics of this list that it hasn't loaded, and when they are shown: not on the plain New, Hot and
   // Latest activity tabs, which are about what the forum has now.
   function savedOnly(s) {
     const loaded = new Set(s.posts.map((p) => p.id));
-    return [...saved.values()].filter((p) => !loaded.has(p.id) && (!s.tag || p.tags.some((t) => t.id === s.tag)));
+    const lang2 = pageLang().slice(0, 2);
+    return [...saved.values()].filter((p) => !loaded.has(p.id) && (p.lang || OLD_LANG) === lang2 && (!s.tag || p.tags.some((t) => t.id === s.tag)));
   }
   const usesSaved = (s) => s.sort === 'top' || s.sort === 'replies' || !!s.query.trim() || s.mine || s.starredOnly || s.bugsOnly;
 
   // The parts of a category that were never read, as [from, to) counted from its oldest topic, so they stay right
   // when topics are posted. localStorage keeps them as of the last click; what was posted since is one more part.
   function unreadParts(s) {
-    const read = store.get('older', {})[s.tag]; // { total, left: [[from, to], ...] }; 1.1.0.0 kept a number and few topics
+    const read = store.get(langKey('older'), {})[s.tag]; // { total, left: [[from, to], ...] }; 1.1.0.0 kept a number and few topics
     const total = s.total ?? 0;
     const parts = read?.left ? [...read.left, [read.total, total]] : [[0, total]];
     return parts.map(([a, b]) => [a, Math.min(b, total - s.next.new)]).filter(([a, b]) => b > a); // newer ones are listed
@@ -225,7 +242,7 @@
         part[1] -= FETCH_PAGE - Math.max(0, total - s.total); // topics posted meanwhile pushed the page's last ones off it
         if (part[1] <= part[0]) left.pop();
         s.total = total;
-        store.set('older', { ...store.get('older', {}), [s.tag]: { total: start, left } });
+        store.set(langKey('older'), { ...store.get(langKey('older'), {}), [s.tag]: { total: start, left } });
       }
     } finally {
       s.older = '';
@@ -295,7 +312,7 @@
     const known = before && before.c < p.comments ? before.t : -1;
     let t = 0;
     for (let offset = 0, page = 0; page < MAX_COMMENT_PAGES; page++) {
-      const res = await fetch(`${API}/posts/${p.id}/comments?sort=new&offset=${offset}`, { credentials: 'same-origin' });
+      const res = await api(`/posts/${p.id}/comments?sort=new&offset=${offset}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       const data = json.data || [];
@@ -349,6 +366,7 @@
     const created = Date.parse(p.createTime) || 0;
     return {
       id: p.id,
+      lang: (p.locale || pageLang()).slice(0, 2),
       title: p.title || '(untitled)',
       excerpt: plainText(p.content).replace(/\s+/g, ' ').trim().slice(0, 140),
       author: p.author?.name || 'unknown',
@@ -364,12 +382,12 @@
   // Real topic count per category: the list holds only part of each category.
   // Kept for TOTALS_MS, so moving between pages doesn't ask for every count again.
   async function loadCatInfo(s, ids) {
-    const saved = store.get('totals', {});
+    const saved = store.get(langKey('totals'), {});
     const fresh = (id) => saved[id] && Date.now() - saved[id].at < TOTALS_MS;
     for (const id of ids) if (fresh(id)) s.catInfo[id] = { total: saved[id].n };
     ids = ids.filter((id) => !fresh(id));
     const total = async (id) => {
-      const res = await fetch(`${API}/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`, { credentials: 'same-origin' });
+      const res = await api(`/posts?limit=1&offset=0&sort=new&tags[]=${encodeURIComponent(id)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       return (await res.json()).meta?.pagination?.total ?? 0;
     };
@@ -381,7 +399,7 @@
         saved[id] = { n, at: Date.now() };
       } catch (_) { /* keep counting the loaded topics */ }
     }));
-    try { store.set('totals', saved); } catch (_) { /* storage full: ask again next time */ }
+    try { store.set(langKey('totals'), saved); } catch (_) { /* storage full: ask again next time */ }
     render();
   }
 
@@ -400,7 +418,7 @@
     const isCat = (href) => !/^\/community\/(top|new)$/.test(href);
     const links = [...document.querySelectorAll('.category-overview a.category-link')]
       .filter((a) => isCat(a.getAttribute('href').replace(LANG_RE, '')));
-    if (!links.length) return store.get('cats', []).filter((c) => isCat(c.href));
+    if (!links.length) return store.get(langKey('cats'), []).filter((c) => isCat(c.href));
     const cats = links.map((a) => {
       const href = a.getAttribute('href').replace(LANG_RE, ''); // stored without the language prefix
       return {
@@ -409,22 +427,15 @@
         description: a.querySelector('.category-link__description')?.textContent || '',
       };
     });
-    store.set('cats', cats);
+    store.set(langKey('cats'), cats);
     return cats;
   }
 
-  // Landing page never visited (no remembered list): use the categories of this list and of the newest topics.
-  async function catsFromTags(own) {
-    let recent = [];
-    try {
-      const res = await fetch(`${API}/posts?limit=${FETCH_PAGE}&offset=0&sort=new`, { credentials: 'same-origin' });
-      if (res.ok) recent = (await res.json()).data.map(toPost);
-    } catch (_) { /* this list's own categories only */ }
-    const cats = new Map();
-    for (const p of [...own, ...recent]) {
-      for (const t of p.tags) if (!cats.has(t.id)) cats.set(t.id, { href: `/community/${t.id}`, title: t.title, description: '' });
-    }
-    return [...cats.values()];
+  // Landing page never visited (no remembered list): ask the forum.
+  async function askCats() {
+    const res = await api('/tags');
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return (await res.json()).data.map((c) => ({ href: `/community/${c.id}`, title: c.title, description: c.description || '' }));
   }
 
   function renderCats(s) {
@@ -732,7 +743,7 @@
       const title = r.tag && s.posts.flatMap((p) => p.tags).find((t) => t.id === r.tag)?.title;
       if (title) s.heading.textContent = title;
       render();
-      if (!s.catList.length) s.catList = await catsFromTags(s.posts);
+      if (!s.catList.length) s.catList = await askCats().catch(() => []);
       loadCatInfo(s, s.catList.map((c) => c.href.split('/')[2]));
     } catch (err) {
       console.warn('[poe2x] failed, using native layout:', err);

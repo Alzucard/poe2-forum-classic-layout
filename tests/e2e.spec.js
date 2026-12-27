@@ -186,6 +186,25 @@ test.describe('extension', () => {
     await expect(page.locator('#poe2x-root .poe2x-title-h')).not.toBeEmpty();
   });
 
+  // Issue 1: each language has a forum of its own. The forum picks it by the request's language, not by the page's
+  // address, so a Russian browser got the Russian forum on the English page. (The test browser is set to English.)
+  test("a language-prefixed forum page lists that language's topics and categories", async ({ page }) => {
+    const languages = new Set();
+    page.on('response', (res) => { if (/\/internal-api\/community\/posts/.test(res.url())) languages.add(res.headers()['content-language']); });
+    await openList(page, '/community');
+    const name = page.locator('#poe2x-root .poe2x-cat[href$="/community/support"] .poe2x-cat-name');
+    await expect(name).toHaveText('Support');
+    await page.waitForLoadState('networkidle');
+    expect([...languages]).toEqual(['en-US']);
+    await openList(page, '/community/discussion'); // the browser caches some answers here, whatever their language
+    await page.waitForLoadState('networkidle');
+    languages.clear();
+    await openList(page, '/ru/community/discussion');
+    await expect(name).toHaveText('Поддержка');
+    await page.waitForLoadState('networkidle');
+    expect([...languages]).toEqual(['ru-RU']);
+  });
+
   test('Top tab sorts by votes', async ({ page }) => {
     await openList(page, '/community');
     await page.locator('.poe2x-tabs button[data-sort="top"]').click();
@@ -691,6 +710,42 @@ test.describe('extension with a mocked forum API', () => {
       expect(await page.evaluate(() => localStorage.getItem('poe2x:topics'))).toBe(null);
     }
     await expect(page.locator('#poe2x-root .poe2x-older')).toHaveText('Read 60 older topics once (2 requests)');
+  });
+
+  // Issue 1: what is stored has to stay apart too. 77 was saved by a version that didn't note the language.
+  test("another language's topics, counts and older topics are kept apart", async ({ page }) => {
+    await mockForum(page, {
+      'poe2x:topics': { 77: { id: 77, title: 'From 1.1.0.0', excerpt: '', author: 'A#1', created: Date.now() - 1e9, comments: 2, votes: 900, pinned: false, tags: [{ id: 'feedback', title: 'Feedback' }] } },
+    });
+    await manyTopics(page);
+    const russian = Array.from({ length: 50 }, (_, i) => ({ ...post(5000 + i, `Тема ${i}`, 'feedback', { min: 60 + i, votes: 1 }), locale: 'ru_RU' }));
+    await page.route(/\/internal-api\/community\/posts\?.*sort=(new|top)/, (route) => {
+      if (!/^ru/.test(route.request().headers()['accept-language'])) return route.fallback();
+      const offset = +new URL(route.request().url()).searchParams.get('offset');
+      return route.fulfill({ json: { data: russian.slice(offset, offset + 40), meta: { pagination: { total: russian.length } } } });
+    });
+    const count = page.locator('#poe2x-root .poe2x-cat.active .poe2x-cat-count');
+    const older = page.locator('#poe2x-root .poe2x-older');
+    const rows = page.locator('#poe2x-root .poe2x-row');
+    await readAllOlder(page);
+    await expect(row(page, 77)).toBeVisible(); // the browser is set to English, so that's what it was
+    await expect(count).toHaveText('100');
+
+    await openList(page, '/ru/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="replies"]').click();
+    await expect(rows).toHaveCount(40);
+    await expect(row(page, 77)).toHaveCount(0);
+    await expect(count).toHaveText('50');
+    await expect(older).toHaveText('Read 10 older topics once (1 request)');
+    await older.click();
+    await expect(rows).toHaveCount(50);
+
+    await openList(page, '/community/feedback');
+    await page.locator('.poe2x-tabs button[data-sort="replies"]').click();
+    await expect(rows).toHaveCount(101); // 100 topics and 77
+    await expect(row(page, 5000)).toHaveCount(0);
+    await expect(count).toHaveText('100');
+    await expect(older).toBeHidden();
   });
 
   // Regression: Top opened while another page was loading never asked for the most-voted topics.

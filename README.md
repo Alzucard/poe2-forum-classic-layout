@@ -39,7 +39,7 @@ Sortable topic list, a side panel with categories and views, and a thread view a
 
 ## Features
 
-It works on the English forum and its language versions (`/de/community`, `/fr/community`, …). Links in the list keep your language.
+It works on the English forum and its language versions (`/de/community`, `/fr/community`, …). Each language is a forum of its own with its own topics: the list shows the one whose page you're on, whatever your browser's language, and its links stay there.
 
 ### Topic list
 

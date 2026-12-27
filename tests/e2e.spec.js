@@ -748,6 +748,27 @@ test.describe('extension with a mocked forum API', () => {
     await expect(older).toBeHidden();
   });
 
+  // 1.2.0.0 used the same keys for all languages. What it had read of a category was in the browser's language, and
+  // the category names were those of the last landing page, here the Russian one.
+  for (const [language, offered] of [['en-US', '10 older topics once (1 request)'], ['ru-RU', '60 older topics once (2 requests)']]) {
+    test(`the English forum only takes over what 1.2.0.0 stored about it (${language} browser)`, async ({ page }) => {
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setUserAgentOverride', { userAgent: await page.evaluate(() => navigator.userAgent), acceptLanguage: language });
+      await mockForum(page, {
+        'poe2x:older': { feedback: { total: 50, left: [] } }, // all 50 topics there were
+        'poe2x:cats': [{ href: '/community/feedback', title: 'Отзывы', description: '' }],
+      });
+      await manyTopics(page);
+      for (let visit = 1; visit <= 2; visit++) {
+        await openList(page, '/community/feedback');
+        expect(await page.evaluate(() => navigator.languages[0])).toBe(language);
+        await page.locator('.poe2x-tabs button[data-sort="replies"]').click();
+        await expect(page.locator('#poe2x-root .poe2x-older'), `visit ${visit}`).toHaveText(`Read ${offered}`);
+        await expect(page.locator('#poe2x-root .poe2x-cat.active'), `visit ${visit}`).toContainText('Feedback');
+      }
+    });
+  }
+
   // Regression: Top opened while another page was loading never asked for the most-voted topics.
   test('Top opened while Show more is loading still gets the most-voted topics', async ({ page }) => {
     await mockForum(page);
@@ -811,7 +832,7 @@ test.describe('extension with a mocked forum API', () => {
     const asked = [];
     page.on('request', (req) => { if (/\/posts\?limit=1&/.test(req.url())) asked.push(req.url()); });
     // feedback was counted a minute ago, discussion 11 minutes ago.
-    await mockForum(page, { 'poe2x:totals': { feedback: { n: 99, at: Date.now() - 60e3 }, discussion: { n: 98, at: Date.now() - 11 * 60e3 } } });
+    await mockForum(page, { 'poe2x:totals:en-US': { feedback: { n: 99, at: Date.now() - 60e3 }, discussion: { n: 98, at: Date.now() - 11 * 60e3 } } });
     await openList(page, '/community');
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/feedback"] .poe2x-cat-count')).toHaveText('99');
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"] .poe2x-cat-count')).toHaveText('7');
@@ -826,7 +847,7 @@ test.describe('extension with a mocked forum API', () => {
   // Regression: on a category page the side panel counted only the loaded topics of that category.
   test('side panel on a category page shows real totals for every category', async ({ page }) => {
     const cats = [{ href: '/community/feedback', title: 'Feedback', description: '' }, { href: '/community/discussion', title: 'Discussion', description: '' }];
-    await mockForum(page, { 'poe2x:cats': cats }); // the list remembered from the landing page
+    await mockForum(page, { 'poe2x:cats:en-US': cats }); // the list remembered from the landing page
     await openList(page, '/community/discussion');
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"]')).toHaveClass(/active/);
     await expect(page.locator('#poe2x-root .poe2x-cat[href="/community/discussion"] .poe2x-cat-count')).toHaveText('7');

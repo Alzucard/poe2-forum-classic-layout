@@ -51,14 +51,21 @@
     get: (k, d) => { try { return JSON.parse(localStorage.getItem('poe2x:' + k)) ?? d; } catch (_) { return d; } },
     set: (k, v) => localStorage.setItem('poe2x:' + k, JSON.stringify(v)),
   };
-  // Key of something stored per language. English keeps the plain key, from when nothing was.
-  const langKey = (k) => (pageLang().startsWith('en') ? k : `${k}:${pageLang()}`);
+  // Key of something stored per language.
+  const langKey = (k) => `${k}:${pageLang()}`;
   let seen = store.get('seen', {});          // postId -> comment count when last opened
   let stars = new Set(store.get('stars', [])); // bookmarked post ids
   let bugs = new Set(store.get('bugs', []));   // posts you labeled as bug reports (local only)
   const prefs = { density: 'comfy', range: 'all', font: 'default', ...store.get('prefs', {}) };
   // Replies were once read for every listed topic and cached here; drop what earlier versions left behind.
   for (const k of Object.keys(localStorage)) if (k.startsWith('poe2x:replies:')) localStorage.removeItem(k);
+  // Up to 1.2.0.0 nothing noted its language. It was the browser's, if there is a forum in it.
+  const OLD_LANG = navigator.languages.map((l) => l.slice(0, 2)).find((l) => /^(en|pt|ru|th|de|fr|es|ja|tr|ko)$/.test(l)) || 'en';
+  // These had one key for all languages, which 1.2.1.0 took for English. That is only sure for what an English browser
+  // had read; anything else is asked for again.
+  const oldRead = store.get('older', null);
+  for (const k of ['older', 'totals', 'cats']) localStorage.removeItem('poe2x:' + k);
+  if (oldRead && OLD_LANG === 'en') store.set('older:en-US', { ...oldRead, ...store.get('older:en-US', {}) });
 
   const savePref = (key, value) => { prefs[key] = value; store.set('prefs', prefs); };
   // Re-read before writing so changes made in another tab aren't overwritten.
@@ -192,9 +199,6 @@
     for (const p of all) if (!saved.has(p.id)) saved.set(p.id, p); // loaded meanwhile: newer
     render();
   }
-
-  // Topics saved by 1.2.0.0 and before don't say their language. It was the browser's, if there is a forum in it.
-  const OLD_LANG = navigator.languages.map((l) => l.slice(0, 2)).find((l) => /^(en|pt|ru|th|de|fr|es|ja|tr|ko)$/.test(l)) || 'en';
 
   // Saved topics of this list that it hasn't loaded, and when they are shown: not on the plain New, Hot and
   // Latest activity tabs, which are about what the forum has now.
@@ -415,10 +419,9 @@
   // other list pages use the copy remembered from the last landing-page visit.
   function siteCats() {
     // The forum's "All" card opens its Top list; it's no category.
-    const isCat = (href) => !/^\/community\/(top|new)$/.test(href);
     const links = [...document.querySelectorAll('.category-overview a.category-link')]
-      .filter((a) => isCat(a.getAttribute('href').replace(LANG_RE, '')));
-    if (!links.length) return store.get(langKey('cats'), []).filter((c) => isCat(c.href));
+      .filter((a) => !/^\/community\/(top|new)$/.test(a.getAttribute('href').replace(LANG_RE, '')));
+    if (!links.length) return store.get(langKey('cats'), []);
     const cats = links.map((a) => {
       const href = a.getAttribute('href').replace(LANG_RE, ''); // stored without the language prefix
       return {
